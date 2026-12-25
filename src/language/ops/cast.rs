@@ -117,6 +117,7 @@ pub fn string(v: &Value) -> QResult<Value> {
     match v {
         Value::Atom(a) => Ok(chars(&atom_text(a))),
         Value::Vector(c) => {
+            Value::check_len_before_build(c.len(), || false)?;
             let items = (0..c.len()).map(|i| chars(&atom_text(&c.get(i)))).collect();
             Value::list_checked(items)
         }

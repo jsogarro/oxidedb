@@ -139,3 +139,8 @@ fn results_that_stay_vectors_are_still_built() {
         assert_eq!(result.as_deref(), Ok(count), "{expr}");
     }
 }
+
+#[test]
+fn string_of_a_vector_past_the_cap_is_refused_before_building() {
+    refused_small(&["x:til 10000000"], "string x", is_limit);
+}
