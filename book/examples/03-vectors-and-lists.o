@@ -567,3 +567,17 @@ count (1;`a;2.5)
 
 // Expected output: `a
 (1;`a;2.5) 1
+
+// Several statements on a line: the line's value is the last one
+// Expected output: 3 6 9
+p:1 2 3;q:p*2;p+q
+
+// How values print: a one-item list has a leading comma
+// Expected output: 5
+5
+
+// Expected output: ,5
+enlist 5
+
+// Expected output: `float$()
+0#1 2.5

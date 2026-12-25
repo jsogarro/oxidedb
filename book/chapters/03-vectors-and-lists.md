@@ -1,6 +1,6 @@
 # Chapter 3: Vectors and Lists
 
-So far every value has been a single atom. Real data comes in bunches: a week of temperatures, a column of prices, the names of your customers. O is an array language, so a list of values is as easy to write as a single one, and later chapters build tables and queries out of such lists. This chapter is in progress: it covers how to write vectors, store them, compute with them, compare them and pick items out of them, how to build general lists that mix types or nest, and ends with a list of what is still to come.
+So far every value has been a single atom. Real data comes in bunches: a week of temperatures, a column of prices, the names of your customers. O is an array language, so a list of values is as easy to write as a single one, and later chapters build tables and queries out of such lists. This chapter covers how to write vectors, store them, compute with them, compare them, pick items out of them and change them, how to build general lists that mix types or nest, and how every kind of value prints. It ends with exercises and a list of what is still to come.
 
 ## Why Vectors?
 
@@ -138,6 +138,16 @@ oxidedb> name:"Alice"
 oxidedb> tags:`red`green
 ```
 Reading a variable does not copy the data, so storing a big vector under several names is cheap.
+
+A semicolon between two expressions (Chapter 2) runs them left to right on one line, and the line prints the last value. A trailing semicolon prints nothing, so the second line below shows no output:
+
+```
+oxidedb> p:1 2 3;q:p*2;p+q
+3 6 9
+oxidedb> p;q;
+```
+
+Inside parentheses or square brackets a semicolon separates the items of a list or the arguments of a call instead (General Lists below).
 
 Parentheses group a vector as they group anything else, and a trailing comment is ignored:
 ```
@@ -412,7 +422,7 @@ oxidedb> til 2.5
 oxidedb> til[]
 'rank
 ```
-(In q, `til 1b` is `,0` and `til[]` passes a null argument; O reports `'type` and `'rank`.) A name like `til` belongs to the language, so you cannot assign to it, and on its own it is not yet a value you can print:
+(In q, `til 1b` is `,0` and `til[]` is a `'type` error; O reports `'type` and `'rank`.) A name like `til` belongs to the language, so you cannot assign to it, and on its own it is not yet a value you can print:
 ```
 oxidedb> til:3
 'parse: cannot assign to builtin til
@@ -840,7 +850,6 @@ oxidedb> (`a;1) 7
 oxidedb> (1 2;3 4) 7
 `long$()
 ```
-Indexing a list with two indexes, `l[0;1]`, is not supported yet.
 
 ### Everything else works through lists
 Arithmetic and comparison go item by item, into nested lists. Take and join treat the items like the elements of a vector, and join is how a long and a float make a general list (`1,2.5` above):
@@ -861,6 +870,36 @@ oxidedb> (1;2.5) = (1;2.5)
 11b
 ```
 Adding to a symbol is still a `'type` error, so `(1;`a)+1` fails. A list item that is left out, as in `(1;;2)`, is not supported yet.
+
+## How Values Print
+
+Every value prints in a form that tells you its type, and you can type most of what you see back in:
+
+- A vector prints its items separated by spaces, with no brackets. An atom is the bare item, and a **one-item list** has a leading comma, which is how `5` and `,5` differ. This holds for every type.
+- A float vector whose items are all whole numbers ends in `f`, because without it `1 2 3` would read back as longs. Any other float vector needs no mark.
+- Booleans are glued (`101b`), strings are in double quotes, symbols start with a backtick, and each type has its own null: `0N`, `0n`, the null symbol, a blank character.
+- An empty vector prints its type, as in `` `float$() ``, except an empty string, which is `""`.
+- A general list prints one item per line, a list of equal-length vectors prints as aligned rows, and `()` prints nothing.
+
+```
+oxidedb> 5
+5
+oxidedb> enlist 5
+,5
+oxidedb> enlist `a
+,`a
+oxidedb> 1 2 3f
+1 2 3f
+oxidedb> 1 2.5 3
+1 2.5 3
+oxidedb> 0#1 2.5
+`float$()
+oxidedb> 1 0N 3
+1 0N 3
+oxidedb> (1;`a)
+1
+`a
+```
 
 ## Unfinished Business
 
@@ -925,11 +964,13 @@ These parts of the chapter will be added as the features arrive. None of them wo
 - A null inside a float vector is `0n`
 - `= <> < <= > >=` compare item by item and give booleans (`1b`, or a boolean vector like `101b`); null equals null and sorts lowest; comparing across kinds is `'type`; `=` asks, `:` assigns
 - `til n` makes `0 .. n-1` and `count` counts items; a name is applied to everything on its right (`til 3+2` is `til 5`), or to its brackets (`til[5]`)
-- `v[i]` and `v i` index a vector: an atom for an atom index, a vector for a vector of indexes; out of range or negative gives the type's null, never an error; an atom cannot be indexed, and too many indexes are `'rank`
+- `v[i]` and `v i` index a vector: an atom for an atom index, a vector for a vector of indexes; out of range or negative gives the type's null, never an error; an atom cannot be indexed, and more than one index is `'type`
 - `neg` negates, as O's leading minus does
 - `+ - * %` work item by item on vectors: an atom is paired with every item, two vectors pair up if they have the same length (`'length` otherwise), `%` gives floats, and symbols and strings are `'type`
 - `n#v` takes the first `n` items (wrapping; negative from the end; an atom repeats); `x,y` joins and never converts types, so `1,2.5` is a general list
 - `(a;b;c)` builds a general list, evaluated right to left; items of one atom type collapse to a vector (`(1;2;3)` is `1 2 3`), anything else stays a list (type 0) that prints one item per line; `(1)` is just `1`, `()` is the empty list and prints nothing, and `enlist` makes a one-item list
 - A list of equal-length vectors prints as aligned columns; an out-of-range index into a list gives the null of the first item's type
 - `v[i]:x` replaces items in place (`v[0 2]:7 8` pairwise, `v[0 2]:9` for every index, the last of a repeated index wins) and a copy made with another name is not changed; the value must have the vector's exact type (`'type`, never converted) and an out-of-range index is `'length` where a read gives a null
+- Statements run left to right (`p:1 2 3;q:p*2;p+q`); a trailing `;` prints nothing
+- A one-item list prints with a leading comma, a whole-number float vector ends in `f`, an empty vector prints its type
 - General lists are done; changing an item of an item, adverbs and functions are still to come
