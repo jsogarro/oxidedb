@@ -2,9 +2,9 @@
 //! small and the error is the one the cap always gave. The caps are O's own (`MAX_LOGICAL_ITEMS`
 //! for general lists, `MAX_ELEMS` for vectors); the accepted-result rows below are q-verified.
 
-mod common;
+mod heap_probe;
 
-use common::run;
+use heap_probe::run;
 use oxidedb::QError;
 
 const PEAK_BUDGET: usize = 64 * 1024 * 1024;
