@@ -303,8 +303,8 @@ fn apply_builtin_names_cannot_be_assigned() {
         Err(QError::parse("cannot assign to builtin count"))
     );
     // other names are free
-    assert_eq!(eval("tilde:5"), Ok(long(5)));
-    assert_eq!(eval("counts:5"), Ok(long(5)));
+    assert_eq!(eval("tilde:5;tilde"), Ok(long(5)));
+    assert_eq!(eval("counts:5;counts"), Ok(long(5)));
 }
 
 #[test]

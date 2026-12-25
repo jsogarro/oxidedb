@@ -20,7 +20,7 @@ fn floats(v: &[f64]) -> Value {
 fn value_eval_returns_value() {
     let mut i = Interpreter::new();
     assert_eq!(i.eval_line("2+3").unwrap(), Some(int(5)));
-    assert_eq!(i.eval_line("x:7").unwrap(), Some(int(7)));
+    assert_eq!(i.eval_line("x:7").unwrap(), None);
     assert_eq!(i.eval_line("x*2").unwrap(), Some(int(14)));
     assert_eq!(i.eval_line("// c").unwrap(), None);
 }
@@ -314,10 +314,10 @@ fn value_non_atom_assignment_and_sharing() {
     let mut i = Interpreter::new();
     let col = Rc::new(Column::Long(vec![1, 2, 3]));
     i.set("v", Value::Vector(col.clone()));
-    // Assignment returns the vector, and both names read back equal.
-    assert_eq!(i.eval_line("w:v").unwrap(), Some(longs(&[1, 2, 3])));
+    // Assignment prints nothing, and both names read back equal.
+    assert_eq!(i.eval_line("w:v").unwrap(), None);
     assert_eq!(i.get("w"), i.get("v"));
-    assert_eq!(i.eval_line("a:b:v").unwrap(), Some(longs(&[1, 2, 3])));
+    assert_eq!(i.eval_line("a:b:v").unwrap(), None);
     assert_eq!(i.get("a"), Some(&longs(&[1, 2, 3])));
     assert_eq!(i.get("b"), Some(&longs(&[1, 2, 3])));
     // Reading and rebinding share the column instead of copying it.

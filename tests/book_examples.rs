@@ -297,9 +297,9 @@ fn reports(problems: &[String], needle: &str) -> bool {
 
 #[test]
 fn checker_accepts_good_fixtures() {
-    let o = "// Expected output: 5\n2 + 3\n// note\n// Expected output: 1\nx:1 // trailing\n";
+    let o = "// Expected output: 5\n2 + 3\n// note\n// Expected output: 1\n1 // trailing\n";
     assert_eq!(check_o_file("f.o", o), Vec::<String>::new());
-    let md = "```\noxidedb> 2 + 3\n5\noxidedb> x:1 // c\n1\n```\n```text\noxidedb> anything\n```\n";
+    let md = "```\noxidedb> 2 + 3\n5\noxidedb> 1 // c\n1\n```\n```text\noxidedb> anything\n```\n";
     assert_eq!(check_chapter("f.md", md), Vec::<String>::new());
 }
 
