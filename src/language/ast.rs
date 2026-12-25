@@ -62,6 +62,7 @@ pub enum Verb {
     Find,
     Drop,
     At,
+    Cast,
 }
 
 impl Verb {
@@ -88,6 +89,7 @@ impl Verb {
             Verb::Find => "?",
             Verb::Drop => "_",
             Verb::At => "@",
+            Verb::Cast => "$",
         }
     }
 }

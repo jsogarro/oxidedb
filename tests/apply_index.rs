@@ -320,7 +320,7 @@ fn apply_arguments_run_before_the_name_is_resolved() {
 
 #[test]
 fn apply_bracket_arguments_report_nyi_tokens() {
-    assert_eq!(err(&[V, "v[1 $ 2]"]), QError::Nyi("$".into()));
+    assert_eq!(err(&[V, "v[1 $ 2]"]), QError::Type);
     assert_eq!(err(&[V, "v[1 {"]), QError::Nyi("{".into()));
 }
 
@@ -441,7 +441,7 @@ fn apply_bracket_syntax_errors() {
     );
     // lambdas, adverbs and the other application forms keep their nyi
     assert_eq!(eval("{x} 1"), Err(QError::Nyi("{".into())));
-    assert_eq!(eval("1 $ 2"), Err(QError::Nyi("$".into())));
+    assert_eq!(eval("$ 2"), Err(QError::Signal("$".into())));
     assert_eq!(eval("til 3/2"), Err(QError::Nyi("adverb '/'".into())));
 }
 
