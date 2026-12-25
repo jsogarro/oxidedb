@@ -3,7 +3,7 @@
 //! the wider operand type, and bool with bool stays bool. Symbols are `'type`.
 
 use super::atomic;
-use super::flat::{at, collect_to, kind, order, result_len, Flat, Item, Kind};
+use super::flat::{at, collect_to, compare_items, kind, result_len, Flat, Item, Kind};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::types::atom::Atom;
@@ -51,8 +51,8 @@ fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
     let pick = |i| -> QResult<Item> {
         let (a, b) = (at(&left, i)?, at(&right, i)?);
         let first_wins = match verb {
-            Verb::Or => order(a, b) != Ordering::Less,
-            _ => order(a, b) != Ordering::Greater,
+            Verb::Or => compare_items(a, b) != Ordering::Less,
+            _ => compare_items(a, b) != Ordering::Greater,
         };
         Ok(if first_wins { a } else { b })
     };

@@ -14,7 +14,7 @@ pub const DEFS: &[BuiltinDef] = &[
     BuiltinDef::new("avg", 1, avg),
 ];
 
-fn long(n: i64) -> Value {
+fn long_value(n: i64) -> Value {
     Value::Atom(Atom::Integer(n))
 }
 
@@ -72,14 +72,14 @@ fn column_fold(c: &Column, fold: &Fold) -> QResult<Value> {
         }
         Column::Char(_) | Column::Sym(_) => return Err(QError::Type),
     };
-    folded.map(long).ok_or(QError::Overflow)
+    folded.map(long_value).ok_or(QError::Overflow)
 }
 
 /// An atom goes through the verb with its identity, so booleans become longs and characters
 /// and symbols are `'type`.
 fn reduce(v: &Value, fold: &Fold) -> QResult<Value> {
     match v {
-        Value::Atom(_) => ops::dyad(fold.verb, v, &long(fold.id)),
+        Value::Atom(_) => ops::dyad(fold.verb, v, &long_value(fold.id)),
         Value::Vector(c) => column_fold(c, fold),
         Value::List(items) => fold_items(items, |a, b| ops::dyad(fold.verb, a, b)),
     }
@@ -109,7 +109,7 @@ enum Extreme {
 
 impl Extreme {
     /// The long null is the lowest long, so only `Min` has to step over it.
-    fn long(self, x: i64, y: i64) -> i64 {
+    fn of_two_longs(self, x: i64, y: i64) -> i64 {
         match self {
             Extreme::Max => x.max(y),
             Extreme::Min if x == i64::MIN => y,
@@ -119,14 +119,14 @@ impl Extreme {
     }
 
     /// `f64::max` and `f64::min` return the other operand for a NaN.
-    fn float(self, x: f64, y: f64) -> f64 {
+    fn of_two_floats(self, x: f64, y: f64) -> f64 {
         match self {
             Extreme::Max => x.max(y),
             Extreme::Min => x.min(y),
         }
     }
 
-    fn character(self, x: char, y: char) -> char {
+    fn of_two_chars(self, x: char, y: char) -> char {
         match self {
             Extreme::Max => x.max(y),
             Extreme::Min => x.min(y),
@@ -208,20 +208,20 @@ fn is_boolean(f: &Flat) -> bool {
     matches!(f, Flat::Atom(Atom::Boolean(_)) | Flat::Col(Column::Bool(_)))
 }
 
-fn pick_atom(extreme: Extreme, left: Item, right: Item) -> QResult<Atom> {
+fn pick_atom(e: Extreme, left: Item, right: Item) -> QResult<Atom> {
     match (left, right) {
-        (Item::Long(x), Item::Long(y)) => Ok(Atom::Integer(extreme.long(x, y))),
-        (Item::Char(x), Item::Char(y)) => Ok(Atom::Character(extreme.character(x, y))),
+        (Item::Long(x), Item::Long(y)) => Ok(Atom::Integer(e.of_two_longs(x, y))),
+        (Item::Char(x), Item::Char(y)) => Ok(Atom::Character(e.of_two_chars(x, y))),
         (Item::Sym(_) | Item::Char(_), _) | (_, Item::Sym(_) | Item::Char(_)) => Err(QError::Type),
         _ => Ok(Atom::Float(
-            extreme.float(left.as_float(), right.as_float()),
+            e.of_two_floats(left.as_float(), right.as_float()),
         )),
     }
 }
 
 fn avg(args: &[Value]) -> QResult<Value> {
     match &args[0] {
-        v @ Value::Atom(_) => ops::dyad(Verb::Divide, v, &long(1)),
+        v @ Value::Atom(_) => ops::dyad(Verb::Divide, v, &long_value(1)),
         Value::Vector(c) => column_avg(c),
         Value::List(items) if items.is_empty() => Ok(Value::Atom(Atom::Float(f64::NAN))),
         Value::List(items) => {

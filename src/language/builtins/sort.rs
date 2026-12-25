@@ -24,7 +24,7 @@ fn sort_by<T>(idx: &mut [usize], x: &[T], descending: bool, cmp: impl Fn(&T, &T)
 }
 
 /// The positions that sort `v`, stable.
-fn order(v: &Value, descending: bool) -> QResult<Vec<usize>> {
+fn sort_permutation(v: &Value, descending: bool) -> QResult<Vec<usize>> {
     match v {
         Value::Atom(_) => Err(QError::Rank),
         Value::Vector(c) => {
@@ -62,7 +62,7 @@ fn permute(v: &Value, idx: &[usize]) -> Value {
 }
 
 fn sorted(v: &Value, descending: bool) -> QResult<Value> {
-    Ok(permute(v, &order(v, descending)?))
+    Ok(permute(v, &sort_permutation(v, descending)?))
 }
 
 fn asc(args: &[Value]) -> QResult<Value> {
@@ -82,7 +82,7 @@ fn idesc(args: &[Value]) -> QResult<Value> {
 }
 
 fn positions(v: &Value, descending: bool) -> QResult<Value> {
-    let at = order(v, descending)?;
+    let at = sort_permutation(v, descending)?;
     // positions are below `MAX_ELEMS`, so the conversion cannot saturate
     let at = at.into_iter().map(|i| i64::try_from(i).unwrap_or(i64::MAX));
     Ok(Value::Vector(Rc::new(Column::Long(at.collect()))))

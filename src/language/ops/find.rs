@@ -150,7 +150,7 @@ pub(crate) fn select(v: &Value, keep: &[usize]) -> Value {
 }
 
 /// Indices are below `MAX_ELEMS`, so the conversion cannot saturate.
-fn long(i: usize) -> i64 {
+fn position_as_long(i: usize) -> i64 {
     i64::try_from(i).unwrap_or(i64::MAX)
 }
 
@@ -200,13 +200,20 @@ pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
             if let Value::Atom(a) = right {
                 let key = atom_key(a);
                 let at = column_keys(c).position(|k| k == key);
-                return Ok(Value::Atom(Atom::Integer(long(at.unwrap_or(c.len())))));
+                return Ok(Value::Atom(Atom::Integer(position_as_long(
+                    at.unwrap_or(c.len()),
+                ))));
             }
             let mut first = HashMap::with_capacity(distinct_hint(column_keys(c), c.len()));
             for (i, k) in column_keys(c).enumerate() {
                 first.entry(k).or_insert(i);
             }
-            let index = |k: u64| first.get(&k).copied().map_or_else(|| long(c.len()), long);
+            let index = |k: u64| {
+                first
+                    .get(&k)
+                    .copied()
+                    .map_or_else(|| position_as_long(c.len()), position_as_long)
+            };
             Ok(Value::Vector(Rc::new(Column::Long(
                 needle_keys(right).map(index).collect(),
             ))))
@@ -217,7 +224,12 @@ pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
             for (i, item) in l.iter().enumerate() {
                 first.entry(item).or_insert(i);
             }
-            let index = |n: Cow<Value>| first.get(&*n).copied().map_or_else(|| long(l.len()), long);
+            let index = |n: Cow<Value>| {
+                first
+                    .get(&*n)
+                    .copied()
+                    .map_or_else(|| position_as_long(l.len()), position_as_long)
+            };
             Ok(match right {
                 Value::Atom(_) => Value::Atom(Atom::Integer(index(Cow::Borrowed(right)))),
                 _ => Value::Vector(Rc::new(Column::Long(each_item(right).map(index).collect()))),

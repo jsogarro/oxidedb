@@ -77,7 +77,7 @@ pub(in crate::language) fn at(f: &Flat, i: usize) -> QResult<Item> {
 }
 
 /// Order two elements of the same kind (the caller has checked the kinds).
-pub(super) fn order(a: Item, b: Item) -> Ordering {
+pub(super) fn compare_items(a: Item, b: Item) -> Ordering {
     match (a, b) {
         (Item::Long(x), Item::Long(y)) => x.cmp(&y),
         (Item::Float(x), Item::Float(y)) => float_order(x, y),

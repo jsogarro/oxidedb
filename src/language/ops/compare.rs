@@ -4,7 +4,7 @@
 //! lowest; symbols and characters compare among themselves.
 
 use super::atomic;
-use super::flat::{at, kind, order, result_len, Flat};
+use super::flat::{at, compare_items, kind, result_len, Flat};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::types::atom::Atom;
@@ -33,7 +33,7 @@ fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
     if kind(&left)? != kind(&right)? {
         return Err(QError::Type);
     }
-    let cmp = |i| Ok(holds(verb, order(at(&left, i)?, at(&right, i)?)));
+    let cmp = |i| Ok(holds(verb, compare_items(at(&left, i)?, at(&right, i)?)));
     let Some(n) = result_len(&left, &right)? else {
         return cmp(0).map(|t| Value::Atom(Atom::Boolean(t)));
     };
