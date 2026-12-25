@@ -318,3 +318,17 @@ fn general_list_min_and_max_use_verb_null_ordering() {
         ("max (1;\"a\")", "'type"),
     ]);
 }
+
+/// Verified in q 4.1: a one-item list is its item, as in q.
+#[test]
+fn one_item_general_list_aggregates() {
+    check(&[
+        ("sum enlist \"ab\"", "\"ab\""),
+        ("max enlist `a`b", "`a`b"),
+        ("min enlist 1 0N", "1 0N"),
+        ("sum enlist 1 0N", "1 0N"),
+        ("prd enlist 1 0N", "1 0N"),
+        ("avg enlist 1 0N", "1 0n"),
+        ("avg enlist `a`b", "'type"),
+    ]);
+}
