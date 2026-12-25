@@ -1,30 +1,16 @@
 //! Depth indexing `l[i;j]` and `@` as dyadic index on data (`v@i`, `@[v;i]`).
 //! Every pinned result was run in q 4.1 (issue #114 and its verification comment), except
 //! where a test names a deliberate deviation.
-use oxidedb::{Interpreter, QError};
+use oxidedb::QError;
 
-fn session(lines: &[&str]) -> Result<String, QError> {
-    let mut i = Interpreter::new();
-    let mut last = None;
-    for l in lines {
-        last = i.eval_line(l)?;
-    }
-    Ok(last.expect("a value").to_string())
-}
-
-fn show(lines: &[&str]) -> String {
-    session(lines).unwrap_or_else(|e| panic!("{lines:?}: {e}"))
-}
-
-fn err(lines: &[&str]) -> QError {
-    session(lines).expect_err(&format!("{lines:?}"))
-}
+mod common;
+use common::{err, session, show};
 
 /// Runs on a 64 MB thread so a recursion regression fails the test, not the harness.
 fn big(lines: Vec<&'static str>) -> Result<String, QError> {
     std::thread::Builder::new()
         .stack_size(64 * 1024 * 1024)
-        .spawn(move || session(&lines).map(|s| s.chars().take(40).collect()))
+        .spawn(move || session(&lines).map(|v| v.to_string().chars().take(40).collect()))
         .unwrap()
         .join()
         .expect("thread panicked")

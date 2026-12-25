@@ -7,24 +7,8 @@ use oxidedb::{Interpreter, QError};
 use proptest::prelude::*;
 use std::rc::Rc;
 
-fn session(lines: &[&str]) -> Result<Value, QError> {
-    let mut i = Interpreter::new();
-    let mut last = None;
-    for l in lines {
-        last = i.eval_line(l)?;
-    }
-    Ok(last.expect("a value"))
-}
-
-fn show(lines: &[&str]) -> String {
-    session(lines)
-        .unwrap_or_else(|e| panic!("{lines:?}: {e}"))
-        .to_string()
-}
-
-fn err(lines: &[&str]) -> QError {
-    session(lines).expect_err(&format!("{lines:?}"))
-}
+mod common;
+use common::{err, session, show};
 
 fn vec_of(c: Column) -> Value {
     Value::Vector(Rc::new(c))
