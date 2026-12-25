@@ -145,7 +145,7 @@ fn raze(args: &[Value]) -> QResult<Value> {
     for item in items.iter() {
         match item {
             Value::Atom(_) => out.push(item.clone()),
-            Value::Vector(c) => out.extend((0..c.len()).map(|i| Value::Atom(c.get(i)))),
+            Value::Vector(c) => out.extend(c.atoms()),
             Value::List(inner) => out.extend(inner.iter().cloned()),
         }
     }

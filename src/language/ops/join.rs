@@ -2,7 +2,6 @@
 //! a general list of all the items (no promotion), normalised by `from_items`.
 //! An empty operand (typed or `()`) is an identity, whatever its type.
 
-use super::find::items;
 use crate::error::QResult;
 use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::value::Value;
@@ -14,6 +13,15 @@ fn len(v: &Value) -> usize {
         Value::Atom(_) => 1,
         Value::Vector(c) => c.len(),
         Value::List(l) => l.len(),
+    }
+}
+
+/// The items of an operand; an atom is one item, a vector splits into atoms.
+fn items(v: &Value) -> Vec<Value> {
+    match v {
+        Value::Atom(_) => vec![v.clone()],
+        Value::Vector(c) => c.atoms(),
+        Value::List(l) => l.to_vec(),
     }
 }
 

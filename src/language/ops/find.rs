@@ -12,15 +12,6 @@ use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
 
-/// The items of an operand; an atom is one item, a vector splits into atoms.
-pub(crate) fn items(v: &Value) -> Vec<Value> {
-    match v {
-        Value::Atom(_) => vec![v.clone()],
-        Value::Vector(c) => c.atoms(),
-        Value::List(l) => l.to_vec(),
-    }
-}
-
 /// The key a vector element is matched by: its bits, with a float as `Atom`'s `==` has it.
 fn column_keys(c: &Column) -> Box<dyn Iterator<Item = u64> + '_> {
     match c {
