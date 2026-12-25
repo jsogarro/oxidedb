@@ -63,15 +63,19 @@ fn indexing_a_list_into_a_list_past_the_cap_is_refused_before_building() {
 
 /// Results that stay simple vectors have the element cap, not the list cap: the early check
 /// must not refuse them. Counts verified in q 4.1.
+fn built_with_count(setup: &[&str], expr: &str, count: &str) {
+    let (result, _) = run(setup, expr);
+    assert_eq!(result.as_deref(), Ok(count), "{expr}");
+}
+
 #[test]
-fn results_that_stay_vectors_are_still_built() {
-    for (setup, expr, count) in [
-        (&[][..], "count (til 5000000),til 4000000", "9000000"),
-        (&["l:(1;`a)"][..], "count l 9000000#0", "9000000"),
-    ] {
-        let (result, _) = run(setup, expr);
-        assert_eq!(result.as_deref(), Ok(count), "{expr}");
-    }
+fn a_join_that_stays_a_vector_is_still_built() {
+    built_with_count(&[], "count (til 5000000),til 4000000", "9000000");
+}
+
+#[test]
+fn an_index_that_stays_a_vector_is_still_built() {
+    built_with_count(&["l:(1;`a)"], "count l 9000000#0", "9000000");
 }
 
 #[test]
