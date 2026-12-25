@@ -17,28 +17,34 @@ pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
 fn leaf(x: Flat, y: Flat) -> QResult<Value> {
     match (x, y) {
         (Flat::Atom(a), Flat::Atom(b)) => fill(a, b).map(Value::Atom),
-        (Flat::Atom(a), Flat::Col(c)) if c.is_empty() => Ok(empty(matches!(a, Atom::Float(_)), c)),
         (Flat::Atom(a), Flat::Col(c)) => {
             let x = Column::from_atoms(std::slice::from_ref(a)).ok_or(QError::Type)?;
             vector(&x, c)
         }
-        (Flat::Col(c), Flat::Col(d)) if d.is_empty() => Ok(empty(matches!(c, Column::Float(_)), d)),
         (Flat::Col(c), Flat::Col(d)) => vector(c, d),
         (Flat::Col(_), Flat::Atom(_)) => Err(QError::Nyi(Verb::Fill.symbol().into())),
     }
 }
 
-/// An empty result has `like`'s type, or float when the left operand is a float and `like` a long.
-fn empty(left_is_float: bool, like: &Column) -> Value {
-    let column = match like {
-        Column::Long(_) if left_is_float => Column::Float(Vec::new()),
-        _ => like.clone(),
-    };
-    Value::Vector(Rc::new(column))
+/// An empty `held` is not filled, but its types are still checked: a symbol meets only a symbol,
+/// and a boolean, long or float meets another of the three as the wider of the two.
+fn empty(fills: &Column, held: &Column) -> QResult<Column> {
+    Ok(match (fills, held) {
+        (Column::Sym(_), Column::Sym(_)) => held.clone(),
+        (Column::Sym(_), _) | (_, Column::Sym(_)) => return Err(QError::Type),
+        (Column::Long(_), Column::Bool(_)) => Column::Long(Vec::new()),
+        (Column::Float(_), Column::Bool(_) | Column::Long(_)) => Column::Float(Vec::new()),
+        _ => held.clone(),
+    })
 }
 
 fn vector(fills: &Column, held: &Column) -> QResult<Value> {
-    fill_columns(fills, held).map(|c| Value::Vector(Rc::new(c)))
+    let column = if held.is_empty() {
+        empty(fills, held)?
+    } else {
+        fill_columns(fills, held)?
+    };
+    Ok(Value::Vector(Rc::new(column)))
 }
 
 /// `held` with each null replaced by the item of `fills` at its position (the only item of a
