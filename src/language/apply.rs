@@ -4,7 +4,7 @@
 
 use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
-use crate::types::column::Column;
+use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::value::Value;
 use crate::types::value::{Sizer, MAX_LOGICAL_ITEMS, MAX_VALUE_DEPTH};
 use std::borrow::Cow;
@@ -337,8 +337,13 @@ fn check_list_size_after(items: &[Value], pos: &[usize], new: &[Value]) -> QResu
             return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
         }
     }
-    // The statement's value reads every position back, a repeated one once per
-    // repetition, so it can pass the cap when the list does not; refuse before changing.
+    // The statement's value reads every position back, a repeated one once per repetition.
+    // When every read-back item is an atom of one column type, it collapses to a typed vector
+    // (bounded by `MAX_ELEMS`), matching the read path; otherwise it is a general list.
+    if read_back_is_vector(pos, new, broadcast, &last) {
+        checked_len(index_as_long(pos.len()))?;
+        return Ok(());
+    }
     let read_back = pos.iter().fold(1u64, |n, &p| {
         let item = if broadcast { &new[0] } else { &new[last[&p]] };
         n.saturating_add(sizer.size(item, room))
@@ -347,6 +352,32 @@ fn check_list_size_after(items: &[Value], pos: &[usize], new: &[Value]) -> QResu
         return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
     }
     Ok(())
+}
+
+fn is_column_atom(a: &Atom) -> bool {
+    matches!(
+        a,
+        Atom::Boolean(_) | Atom::Integer(_) | Atom::Float(_) | Atom::Character(_) | Atom::Symbol(_)
+    )
+}
+
+fn read_back_is_vector(
+    pos: &[usize],
+    new: &[Value],
+    broadcast: bool,
+    last: &std::collections::HashMap<usize, usize>,
+) -> bool {
+    if pos.is_empty() {
+        return false;
+    }
+    if broadcast {
+        return matches!(&new[0], Value::Atom(a) if is_column_atom(a));
+    }
+    let mut kind: Option<i8> = None;
+    last.values().all(|&k| match &new[k] {
+        Value::Atom(a) if is_column_atom(a) => *kind.get_or_insert(a.type_code()) == a.type_code(),
+        _ => false,
+    })
 }
 
 /// Whether every item is an atom of one type, which is when a list collapses to a vector.
