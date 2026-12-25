@@ -230,8 +230,8 @@ fn apply_dyadic_verbs_wired() {
     assert_eq!(show(&[V, "v[0 2] > 15"]), "01b");
     // right to left: v (1 > 10) indexes with 0b
     assert_eq!(show(&[V, "v 1 > 10"]), "10");
-    // Deliberate deviation: q accepts a boolean in til (`til 1b` is `,0`); O is a type error.
-    assert_eq!(eval("count til 4 > 2"), Err(QError::Type));
+    // `>` evaluates its right operand first, so this is `til (4>2)`, `til 1b`
+    assert_eq!(show(&["count til 4 > 2"]), "1");
     // # , ! reach their kernels with these operands
     let l = longs(&[0, 1, 2]);
     for (src, verb) in [

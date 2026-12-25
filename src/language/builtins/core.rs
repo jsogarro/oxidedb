@@ -30,10 +30,13 @@ pub const DEFS: &[BuiltinDef] = &[
 ];
 
 fn til(args: &[Value]) -> QResult<Value> {
-    let Value::Atom(Atom::Integer(n)) = &args[0] else {
-        return Err(QError::Type);
+    // q accepts a boolean: `til 1b` is `,0`
+    let n = match &args[0] {
+        Value::Atom(Atom::Integer(n)) => *n,
+        Value::Atom(Atom::Boolean(b)) => i64::from(*b),
+        _ => return Err(QError::Type),
     };
-    let n = checked_len(*n)? as i64;
+    checked_len(n)?;
     Ok(Value::Vector(Rc::new(Column::Long((0..n).collect()))))
 }
 
