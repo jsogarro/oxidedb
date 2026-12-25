@@ -62,11 +62,13 @@ fn needle_keys(v: &Value) -> Box<dyn Iterator<Item = u64> + '_> {
     }
 }
 
-/// `'type` unless every item of `needles` has the atom type `t` of a typed haystack.
-fn check_needle_type(t: i8, needles: &Value) -> QResult<()> {
+/// `'type` unless every item of `needles` has the atom type `t` of a typed haystack; an empty
+/// typed vector is allowed only against an atom haystack (q: `"" in 1` is `` `boolean$() ``,
+/// while `1 2 3?0#0f` is `'type`).
+fn check_needle_type(t: i8, needles: &Value, allow_empty_vector: bool) -> QResult<()> {
     let same = match needles {
         Value::Atom(a) => a.type_code() == t,
-        Value::Vector(c) => c.is_empty() || -c.type_code() == t,
+        Value::Vector(c) => (allow_empty_vector && c.is_empty()) || -c.type_code() == t,
         Value::List(l) => l
             .iter()
             .all(|n| matches!(n, Value::Atom(a) if a.type_code() == t)),
@@ -109,7 +111,7 @@ fn is_list_of_lists(v: &Value) -> bool {
 /// `'type`; a general list matches any item.
 fn check_needles(haystack: &Value, probe: &Value) -> QResult<()> {
     if let Some(t) = held_type(haystack) {
-        check_needle_type(t, probe)?;
+        check_needle_type(t, probe, matches!(haystack, Value::Atom(_)))?;
     }
     // q matches a whole vector or atom-list against the items of a list of lists, otherwise
     // item-wise; O cannot tell the two apart yet
@@ -260,7 +262,7 @@ fn find_many<K: Eq + Hash, IH: Iterator<Item = K>, IP: Iterator<Item = K>>(
 }
 
 fn membership_column(c: &Column, probe: &Value) -> QResult<Vec<bool>> {
-    check_needle_type(-c.type_code(), probe)?;
+    check_needle_type(-c.type_code(), probe, false)?;
     if let Value::Atom(a) = probe {
         let key = atom_key(a);
         return Ok(vec![column_keys(c).any(|k| k == key)]);
@@ -375,7 +377,7 @@ pub(crate) fn distinct(v: &Value) -> QResult<Value> {
 }
 
 fn find_column(c: &Column, right: &Value) -> QResult<Value> {
-    check_needle_type(-c.type_code(), right)?;
+    check_needle_type(-c.type_code(), right, false)?;
     if let Value::Atom(a) = right {
         let key = atom_key(a);
         let at = column_keys(c).position(|k| k == key).unwrap_or(c.len());

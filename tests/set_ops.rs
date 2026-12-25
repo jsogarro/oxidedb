@@ -81,9 +81,23 @@ fn find_is_type_strict() {
         "1 2 3?0n",
         "1 2 3f?2",
         "(0#0)?1f",
+        "1 2 3?1#0f",
+        "(0#0)?1#0f",
+        "1 2 3?0#0f",
+        "(0#0f) in 1 2 3",
+        r#""" except 1 2 3"#,
+        "(0#0f) inter 1 2 3",
+        "(0#0) in 1 2f",
     ] {
         assert_eq!(run(src), "'type", "{src}");
     }
+    // Atom haystack still returns an empty boolean vector for an empty typed vector needle,
+    // and `()` still matches any typed haystack.
+    matches(&[
+        r#"("" in 1)~0#0b"#,
+        "(1 2 3?())~0#0",
+        "(() in 1 2 3)~0#0b",
+    ]);
 }
 
 #[test]
