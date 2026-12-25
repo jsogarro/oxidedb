@@ -176,6 +176,7 @@ impl Column {
     }
 
     /// The elements at `idx`, each in range, in that order.
+    #[must_use]
     pub fn permute(&self, idx: &[usize]) -> Column {
         fn pick<T: Copy>(v: &[T], idx: &[usize]) -> Vec<T> {
             idx.iter().map(|&i| v[i]).collect()
@@ -190,6 +191,7 @@ impl Column {
     }
 
     /// The elements `from..to`, copied as they lie.
+    #[must_use]
     pub fn slice(&self, from: usize, to: usize) -> Column {
         match self {
             Column::Bool(v) => Column::Bool(v[from..to].to_vec()),
@@ -201,6 +203,7 @@ impl Column {
     }
 
     /// All elements but the one at `at`, which must be in range.
+    #[must_use]
     pub fn without(&self, at: usize) -> Column {
         fn skip<T: Copy>(v: &[T], at: usize) -> Vec<T> {
             [&v[..at], &v[at + 1..]].concat()
