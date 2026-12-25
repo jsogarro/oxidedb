@@ -195,12 +195,8 @@ fn distinct_column(c: &Column) -> QResult<Column> {
 pub(crate) fn distinct_pair(a: &Column, b: &Column) -> Option<QResult<Column>> {
     Some(match (a, b) {
         (Column::Bool(x), Column::Bool(y)) => distinct_slices(x, y, u64::from).map(Column::Bool),
-        (Column::Long(x), Column::Long(y)) => {
-            distinct_slices(x, y, |n| n as u64).map(Column::Long)
-        }
-        (Column::Float(x), Column::Float(y)) => {
-            distinct_slices(x, y, float_key).map(Column::Float)
-        }
+        (Column::Long(x), Column::Long(y)) => distinct_slices(x, y, |n| n as u64).map(Column::Long),
+        (Column::Float(x), Column::Float(y)) => distinct_slices(x, y, float_key).map(Column::Float),
         (Column::Char(x), Column::Char(y)) => distinct_slices(x, y, u64::from).map(Column::Char),
         (Column::Sym(x), Column::Sym(y)) => {
             distinct_slices(x, y, |s| u64::from(s.id())).map(Column::Sym)
