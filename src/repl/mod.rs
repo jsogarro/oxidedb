@@ -160,7 +160,7 @@ impl Repl {
                     Err(e) => break Err(e),
                 },
                 Err(err) => match Self::readline_outcome(&err) {
-                    ReadlineOutcome::Continue => continue,
+                    ReadlineOutcome::Continue => {}
                     ReadlineOutcome::Exit => break say("Goodbye!").map(|_| ()),
                     ReadlineOutcome::Fail => break Err(err).context("cannot read stdin"),
                 },

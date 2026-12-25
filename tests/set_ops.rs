@@ -238,7 +238,11 @@ fn union_with_atom_operand_uses_streaming_path() {
         ("x union 2", "1 2"),
         ("2 union x", "2 1"),
     ] {
-        assert_eq!(i.eval_line(src).unwrap().unwrap().to_string(), want, "{src}");
+        assert_eq!(
+            i.eval_line(src).unwrap().unwrap().to_string(),
+            want,
+            "{src}"
+        );
     }
 }
 
