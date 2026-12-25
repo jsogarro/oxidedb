@@ -61,20 +61,6 @@ fn builtin_checked_len_boundaries() {
 }
 
 #[test]
-fn builtin_enum_api() {
-    let (til, count) = (lookup("til").unwrap(), lookup("count").unwrap());
-    assert_eq!(til.name, "til");
-    assert_eq!(count.name, "count");
-    assert_eq!(til.arity, 1);
-    assert_eq!(count.arity, 1);
-    assert_eq!(til.call(&[int(3)]).unwrap(), longs(&[0, 1, 2]));
-    assert_eq!(count.call(&[]), Err(QError::Rank));
-    for b in [til, count] {
-        assert_eq!(lookup(b.name), Some(b));
-    }
-}
-
-#[test]
 fn builtin_til_non_long_is_type() {
     for v in [
         Value::Atom(Atom::Float(3.0)),

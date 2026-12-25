@@ -56,8 +56,12 @@ impl BuiltinDef {
     }
 }
 
+pub fn all() -> impl Iterator<Item = Builtin> {
+    FAMILIES.into_iter().flatten()
+}
+
 pub fn lookup(name: &str) -> Option<Builtin> {
-    FAMILIES.into_iter().flatten().find(|def| def.name == name)
+    all().find(|def| def.name == name)
 }
 
 /// Call the builtin `name`; an unknown name is `'name (Undefined variable)`.

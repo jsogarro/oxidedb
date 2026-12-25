@@ -1,24 +1,32 @@
-use oxidedb::language::builtins::{lookup, Builtin, BuiltinDef};
+use oxidedb::language::builtins::{all, lookup, Builtin, BuiltinDef};
 use oxidedb::language::interpreter::Interpreter;
 use oxidedb::types::column::Column;
 use oxidedb::{Atom, QError, Value};
+use std::collections::HashSet;
 use std::rc::Rc;
-
-const NAMES: [&str; 11] = [
-    "til", "count", "neg", "enlist", "first", "last", "reverse", "where", "null", "not", "raze",
-];
 
 fn int(n: i64) -> Value {
     Value::Atom(Atom::Integer(n))
 }
 
 #[test]
+fn registered_names_are_distinct() {
+    let mut seen = HashSet::new();
+    for def in all() {
+        assert!(seen.insert(def.name), "duplicate builtin {}", def.name);
+    }
+    assert!(!seen.is_empty());
+}
+
+#[test]
 fn lookup_round_trips_name_and_arity() {
-    for name in NAMES {
-        let def: Builtin = lookup(name).unwrap_or_else(|| panic!("{name} is not registered"));
-        assert_eq!(def.name, name);
-        assert_eq!(def.arity, 1);
-        assert_eq!(lookup(def.name), Some(def));
+    for def in all() {
+        let found: Builtin =
+            lookup(def.name).unwrap_or_else(|| panic!("{} is not registered", def.name));
+        assert_eq!(found, def);
+        assert_eq!(found.name, def.name);
+        assert_eq!(found.arity, def.arity);
+        assert!(found.arity >= 1, "{} has zero arity", def.name);
     }
 }
 
@@ -34,13 +42,15 @@ fn registry_entries_are_static_data() {
 
 #[test]
 fn call_checks_the_arity_before_the_function_runs() {
-    for name in NAMES {
-        let def = lookup(name).unwrap();
-        assert_eq!(def.call(&[]), Err(QError::Rank), "{name}[]");
+    for def in all() {
+        assert_eq!(def.call(&[]), Err(QError::Rank), "{}[]", def.name);
+        let too_many = vec![int(1); def.arity + 1];
         assert_eq!(
-            def.call(&[int(1), int(2)]),
+            def.call(&too_many),
             Err(QError::Rank),
-            "{name}[1;2]"
+            "{} with {} args",
+            def.name,
+            def.arity + 1
         );
     }
 }
@@ -54,12 +64,16 @@ fn builtins_compare_by_name() {
 
 #[test]
 fn every_registered_name_is_refused_as_an_assignment_target() {
-    for name in NAMES {
+    for def in all() {
         let mut i = Interpreter::new();
         assert_eq!(
-            i.eval_line(&format!("{name}:5")),
-            Err(QError::parse(format!("cannot assign to builtin {name}"))),
-            "{name}"
+            i.eval_line(&format!("{}:5", def.name)),
+            Err(QError::parse(format!(
+                "cannot assign to builtin {}",
+                def.name
+            ))),
+            "{}",
+            def.name
         );
     }
 }
