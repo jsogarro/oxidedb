@@ -103,6 +103,8 @@ fn within_mixes_numbers_and_orders_symbols_and_characters() {
         ("5 within 1 10f", "1b"),
         ("`b within `a`c", "1b"),
         (r#""b" within "ac""#, "1b"),
+        (r#""z" within "ac""#, "0b"),
+        (r#""abz" within "ac""#, "110b"),
         ("`a within `a`a", "1b"),
         // the typed null sorts lowest
         ("0N within 1 10", "0b"),
@@ -132,8 +134,8 @@ fn within_needs_two_bounds_and_matching_types() {
 
 #[test]
 fn within_deviates_from_q_for_a_character_against_numbers() {
-    // q 4.1 compares the character's code: `"a" within 1 10` is `0b`
-    check(&[(r#""a" within 1 10"#, "'type")]);
+    // q 4.1 compares the character's code: `"a" within 1 10` and `1 within "ac"` are `0b`
+    check(&[(r#""a" within 1 10"#, "'type"), (r#"1 within "ac""#, "'type")]);
 }
 
 // Q for Mortals 3e, Ch 4 §4.8.1 "Integer division div and modulus mod".
