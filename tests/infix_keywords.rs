@@ -286,3 +286,21 @@ fn an_infix_use_reads_back_through_an_assignment() {
         ("z:1 2 3 in 1 2;z", "110b"),
     ]);
 }
+
+#[test]
+fn keyword_followed_by_bracket_is_a_bracket_call_not_infix() {
+    check(&[
+        ("count in[1 2;2 3]", "2"),
+        ("count in [1 2;2 3]", "2"),
+        ("sum div[4 6;2]", "5"),
+        ("neg mod[7;3]", "-1"),
+        ("count union[1 2;2 3]", "3"),
+        ("count within[2;1 5]", "1"),
+        ("1 2 in[1 2;2 3]", "1 2"),
+        ("2 mod[7;3]", "'type"),
+        // unchanged forms
+        ("1 in 1 2", "1b"),
+        ("in[1 2;2 3]", "01b"),
+        ("1 2 3 in 2 3 except 3", "010b"),
+    ]);
+}

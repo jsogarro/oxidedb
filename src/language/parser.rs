@@ -278,7 +278,10 @@ impl Parser {
                     });
                 }
                 Join::Verb(verb)
-            } else if let Some(name) = infix_keyword(self.peek()) {
+            } else if let Some(name) = infix_keyword(self.peek()).filter(|_| {
+                // a keyword followed by `[` is a bracket call, not an infix join
+                !matches!(self.tokens.get(self.current + 1), Some(Token::LeftBracket))
+            }) {
                 let name = name.to_string();
                 self.advance();
                 Join::Keyword(name)
