@@ -286,3 +286,35 @@ fn max_and_min_over_nested_booleans_stay_boolean() {
         ("max (1b;0b)", "1b"),
     ]);
 }
+
+/// Verified in q 4.1: general-list `min` and `max` fold items with `&` and `|`, where nulls
+/// are the lowest value (unlike a simple vector, where nulls are skipped).
+#[test]
+fn general_list_min_and_max_use_verb_null_ordering() {
+    check(&[
+        ("min (1 0N;5 6)", "1 0N"),
+        ("min (1.5 0n;2 3)", "1.5 0n"),
+        ("min (0N 2;3 0N)", "0N 0N"),
+        ("min (1 2;0N)", "0N 0N"),
+        ("min (2;1 0N)", "1 0N"),
+        ("min (1 0N;0N 0N)", "0N 0N"),
+        ("min (1b;2 0N)", "1 0N"),
+        ("min (1.5;2 0N)", "1.5 0n"),
+        ("min (1 2;3 4;0N 1)", "0N 1"),
+        ("min (0w;1 0n)", "1 0n"),
+        ("(min ((1 0N;2 3);(0 5;0N 1)))~(0 0N;0N 1)", "1b"),
+        ("max (1 0N;3 4)", "3 4"),
+        ("max (0N 2;3 0N)", "3 2"),
+        ("max (1 0N;0N 0N)", "1 0N"),
+        ("max (0N 0N;0N 0N)", "0N 0N"),
+        ("max (1.5;2 0N)", "2 1.5"),
+        ("(max ((1 0N;2 3);(0 5;0N 1)))~(1 5;2 3)", "1b"),
+        ("min (\"ab\";\"ba\")", "\"aa\""),
+        ("max (\"ab\";\"ba\")", "\"bb\""),
+        ("min (`a`b;`b`a)", "'type"),
+        ("min (1;`a)", "'type"),
+        ("min (0N;(0N;0N))", "0N 0N"),
+        ("(1 0N)&5 6", "1 0N"),
+        ("max (1;\"a\")", "'type"),
+    ]);
+}

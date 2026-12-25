@@ -1,7 +1,7 @@
 use super::BuiltinDef;
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
-use crate::language::ops::{self, at, result_len, Flat, Item};
+use crate::language::ops;
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
@@ -108,28 +108,10 @@ enum Extreme {
 }
 
 impl Extreme {
-    /// The long null is the lowest long, so only `Min` has to step over it.
-    fn of_two_longs(self, x: i64, y: i64) -> i64 {
+    fn verb(self) -> Verb {
         match self {
-            Extreme::Max => x.max(y),
-            Extreme::Min if x == i64::MIN => y,
-            Extreme::Min if y == i64::MIN => x,
-            Extreme::Min => x.min(y),
-        }
-    }
-
-    /// `f64::max` and `f64::min` return the other operand for a NaN.
-    fn of_two_floats(self, x: f64, y: f64) -> f64 {
-        match self {
-            Extreme::Max => x.max(y),
-            Extreme::Min => x.min(y),
-        }
-    }
-
-    fn of_two_chars(self, x: char, y: char) -> char {
-        match self {
-            Extreme::Max => x.max(y),
-            Extreme::Min => x.min(y),
+            Extreme::Max => Verb::Or,
+            Extreme::Min => Verb::And,
         }
     }
 
@@ -164,12 +146,13 @@ impl Extreme {
     }
 }
 
-/// Nulls are ignored; nothing at all gives the identity (`-0W` for `max`, `0W` for `min`).
+/// Over a vector nulls are skipped and nothing gives the identity (`-0W` for `max`, `0W` for
+/// `min`). Over a general list items fold with `|`/`&`, where a null is the lowest value.
 fn extreme(v: &Value, e: Extreme) -> QResult<Value> {
     match v {
         Value::Atom(_) => Ok(v.clone()),
         Value::Vector(c) => column_extreme(c, e).map(Value::Atom),
-        Value::List(items) => fold_items(items, |a, b| ops::atomic(a, b, |l, r| pick(e, l, r))),
+        Value::List(items) => fold_items(items, |a, b| ops::dyad(e.verb(), a, b)),
     }
 }
 
@@ -181,42 +164,6 @@ fn column_extreme(c: &Column, e: Extreme) -> QResult<Atom> {
         Column::Char(v) => Atom::Character(e.of_chars(v)),
         Column::Sym(_) => return Err(QError::Type),
     })
-}
-
-/// The larger or smaller of two operands, position by position; a null loses to any value.
-/// The leaf of the item-wise `max`/`min` over a general list.
-fn pick(e: Extreme, left: Flat, right: Flat) -> QResult<Value> {
-    let booleans = is_boolean(&left) && is_boolean(&right);
-    let one = |i| {
-        let picked = pick_atom(e, at(&left, i)?, at(&right, i)?)?;
-        Ok(Value::Atom(match picked {
-            Atom::Integer(n) if booleans => Atom::Boolean(n != 0),
-            other => other,
-        }))
-    };
-    match result_len(&left, &right)? {
-        None => one(0),
-        Some(n) => (0..n)
-            .map(one)
-            .collect::<QResult<_>>()
-            .map(Value::from_items),
-    }
-}
-
-/// Booleans are read as longs, so a pair of them is turned back into a boolean afterwards.
-fn is_boolean(f: &Flat) -> bool {
-    matches!(f, Flat::Atom(Atom::Boolean(_)) | Flat::Col(Column::Bool(_)))
-}
-
-fn pick_atom(e: Extreme, left: Item, right: Item) -> QResult<Atom> {
-    match (left, right) {
-        (Item::Long(x), Item::Long(y)) => Ok(Atom::Integer(e.of_two_longs(x, y))),
-        (Item::Char(x), Item::Char(y)) => Ok(Atom::Character(e.of_two_chars(x, y))),
-        (Item::Sym(_) | Item::Char(_), _) | (_, Item::Sym(_) | Item::Char(_)) => Err(QError::Type),
-        _ => Ok(Atom::Float(
-            e.of_two_floats(left.as_float(), right.as_float()),
-        )),
-    }
 }
 
 fn avg(args: &[Value]) -> QResult<Value> {

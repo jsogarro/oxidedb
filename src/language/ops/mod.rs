@@ -14,7 +14,7 @@ mod matching;
 mod minmax;
 mod take;
 
-pub(super) use flat::{at, result_len, Flat, Item};
+use flat::Flat;
 
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;

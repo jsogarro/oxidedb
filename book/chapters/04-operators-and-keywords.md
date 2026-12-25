@@ -303,7 +303,7 @@ oxidedb> min 0#0
 oxidedb> max 0#0f
 -0w
 ```
-`max` and `min` skip a null, so `max 0N 1` is `1`, and on a string they give a character. `avg` always answers with a float, and `avg` of nothing is the float null:
+`max` and `min` skip nulls over a vector, so `max 0N 1` is `1`, and on a string they give a character. Over a general list, the items are combined with `|` and `&`, where a null is the lowest value. `avg` always answers with a float, and `avg` of nothing is the float null:
 ```
 oxidedb> max 0N 1
 1
@@ -318,10 +318,14 @@ oxidedb> avg 1 0N 3
 oxidedb> avg 0#0
 0n
 ```
-Given a general list of vectors, `sum` adds them item by item, so a list of rows is added column by column:
+Given a general list of vectors, `sum` adds them item by item, and `min` and `max` combine them with `&` and `|` (so a null wins `min`):
 ```
 oxidedb> sum (1 2;3 4)
 4 6
+oxidedb> min (1 0N;5 6)
+1 0N
+oxidedb> max (1 0N;5 6)
+5 6
 ```
 Symbols are not numbers, so `sum` of symbols is a `'type` error in q and in O. O treats characters the same way, where q uses their codes: `sum "ab"` is `195i` in q and `avg "ab"` is `97.5`:
 ```
@@ -870,7 +874,7 @@ Some things that look as though they should work are not supported yet. Each giv
 - `not` tests for zero and `null` for the null of the type; both work item by item; there is no byte type, so `0xff` is a parse error
 - `first`, `last`, `reverse` and `raze` reshape a list; `first` and `last` of an empty vector are the typed null, and of an empty general list `'nyi: generic null`
 - `where` turns a boolean vector into positions (a count vector into repeated positions); `til` takes a boolean
-- `sum`, `prd`, `min`, `max` and `avg` collapse a list to one value, skipping nulls, with the identity for an empty list; `sum`, `prd` and `avg` refuse characters and symbols (`'type`), `min` and `max` compare characters and refuse a symbol vector (`'type`), overflow is `'overflow`, and `avg` is always a float
+- `sum`, `prd`, `min`, `max` and `avg` collapse a vector to one value, skipping nulls, with the identity for an empty vector; over a general list, `min` and `max` combine items with `&` and `|`, where a null is the lowest value; `sum`, `prd` and `avg` refuse characters and symbols (`'type`), `min` and `max` compare characters and refuse a symbol vector (`'type`), overflow is `'overflow`, and `avg` is always a float
 - `|` is the larger and `&` the smaller, item by item; on booleans they are *or* and *and*; there is no `0W` literal and no byte
 - `d^x` replaces the nulls of `x` with `d`; O accepts only a long with a float across types
 - `n_v` drops `n` items (negative from the end), `0 2_v` cuts at ascending indexes, `v_i` removes one item; write spaces around `_` after a name
