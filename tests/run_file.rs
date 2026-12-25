@@ -1,27 +1,13 @@
 use oxidedb::language::interpreter::Interpreter;
 use oxidedb::repl::Repl;
 use std::io::Write;
-use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Stdio};
 
-fn run(name: &str, bytes: &[u8]) -> Output {
-    let path: PathBuf = std::env::temp_dir().join(format!(
-        "oxidedb_run_file_{}_{}.o",
-        std::process::id(),
-        name
-    ));
-    std::fs::write(&path, bytes).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_oxidedb"))
-        .arg(&path)
-        .output()
-        .unwrap();
-    let _ = std::fs::remove_file(&path);
-    out
-}
+mod common;
 
 #[test]
 fn run_file_accepts_utf8_bom() {
-    let out = run("bom", b"\xEF\xBB\xBF1+2\n");
+    let out = common::TempScript::run("bom", b"\xEF\xBB\xBF1+2\n");
     assert!(
         out.status.success(),
         "{}",
@@ -32,7 +18,7 @@ fn run_file_accepts_utf8_bom() {
 
 #[test]
 fn run_file_reports_error_once_and_fails() {
-    let out = run("err", b"1+2\n1 +\n9\n");
+    let out = common::TempScript::run("err", b"1+2\n1 +\n9\n");
     assert_eq!(out.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(stderr.matches("'parse").count(), 1, "stderr: {stderr}");
@@ -45,7 +31,7 @@ fn run_file_reports_error_once_and_fails() {
 
 #[test]
 fn run_file_crlf_ok() {
-    let out = run("crlf", b"1+2\r\n4*5\r\n");
+    let out = common::TempScript::run("crlf", b"1+2\r\n4*5\r\n");
     assert!(
         out.status.success(),
         "{}",

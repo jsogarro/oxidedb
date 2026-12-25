@@ -45,3 +45,28 @@ pub fn show(lines: &[&str]) -> String {
 pub fn err(lines: &[&str]) -> QError {
     session(lines).expect_err(&format!("{lines:?}"))
 }
+
+/// A temporary `.o` script removed on drop so a failed assertion leaves nothing behind.
+pub struct TempScript(pub std::path::PathBuf);
+
+impl TempScript {
+    pub fn new(name: &str, bytes: impl AsRef<[u8]>) -> Self {
+        let path = std::env::temp_dir().join(format!("oxidedb_{name}_{}.o", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        Self(path)
+    }
+
+    pub fn run(name: &str, bytes: impl AsRef<[u8]>) -> std::process::Output {
+        let script = Self::new(name, bytes);
+        std::process::Command::new(env!("CARGO_BIN_EXE_oxidedb"))
+            .arg(&script.0)
+            .output()
+            .unwrap()
+    }
+}
+
+impl Drop for TempScript {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}

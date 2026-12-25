@@ -4,26 +4,14 @@
 
 use std::process::{Command, Output, Stdio};
 
-const BIN: &str = env!("CARGO_BIN_EXE_oxidedb");
-
-/// The script file, removed when it drops so a failed assertion leaves nothing behind.
-struct TempScript(std::path::PathBuf);
-
-impl Drop for TempScript {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
+mod common;
 
 /// Runs `script` as a file with a stderr pipe that nobody reads.
 fn run_with_closed_stderr(name: &str, script: &str) -> Output {
-    let path = std::env::temp_dir().join(format!("oxidedb_{name}_{}.o", std::process::id()));
-    std::fs::write(&path, script).unwrap();
-    let _script = TempScript(path.clone());
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
-    Command::new(BIN)
-        .arg(&path)
+    Command::new(env!("CARGO_BIN_EXE_oxidedb"))
+        .arg(&common::TempScript::new(name, script).0)
         .stdout(Stdio::piped())
         .stderr(writer)
         .output()

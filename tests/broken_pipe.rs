@@ -4,6 +4,8 @@
 use std::io::{Read, Write};
 use std::process::{Child, Command, Stdio};
 
+mod common;
+
 const BIN: &str = env!("CARGO_BIN_EXE_oxidedb");
 
 /// Reads 5 bytes of the child's stdout, closes the pipe, and returns what the child said on
@@ -30,16 +32,14 @@ fn assert_quiet_exit(stderr: &str, status: std::process::ExitStatus) {
 // forked meanwhile can hold the read end open until it execs, and the write would not fail.
 #[test]
 fn a_closed_stdout_ends_the_run_without_a_panic() {
-    let script = std::env::temp_dir().join(format!("oxidedb_broken_pipe_{}.o", std::process::id()));
-    std::fs::write(&script, "til 100000\n").unwrap();
+    let script = common::TempScript::new("broken_pipe", "til 100000\n");
     let file_mode = Command::new(BIN)
-        .arg(&script)
+        .arg(&script.0)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let (stderr, status) = close_after_five_bytes(file_mode);
-    std::fs::remove_file(&script).unwrap();
     assert_quiet_exit(&stderr, status);
 
     let mut repl = Command::new(BIN)

@@ -3,6 +3,8 @@ use oxidedb::{Lexer, QError};
 use std::io::Write;
 use std::process::{Command, Output, Stdio};
 
+mod common;
+
 fn lex_err(src: &str) -> QError {
     Lexer::new(src).tokenize().expect_err(src)
 }
@@ -68,12 +70,10 @@ fn bin() -> Command {
 }
 
 fn run_file(name: &str, bytes: &[u8]) -> Output {
-    let path =
-        std::env::temp_dir().join(format!("oxidedb_review_{}_{}.o", std::process::id(), name));
-    std::fs::write(&path, bytes).unwrap();
-    let out = bin().arg(&path).output().unwrap();
-    let _ = std::fs::remove_file(&path);
-    out
+    bin()
+        .arg(&common::TempScript::new(name, bytes).0)
+        .output()
+        .unwrap()
 }
 
 fn lines(bytes: &[u8]) -> Vec<String> {
