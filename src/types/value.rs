@@ -75,6 +75,15 @@ impl Value {
         Value::Vector(Rc::new(column))
     }
 
+    /// Number of items in this value (1 for an atom, length for a vector or list).
+    pub fn item_count(&self) -> usize {
+        match self {
+            Value::Atom(_) => 1,
+            Value::Vector(c) => c.len(),
+            Value::List(l) => l.len(),
+        }
+    }
+
     /// q type code: negative for atoms, positive for vectors, 0 for a general list.
     pub fn type_code(&self) -> i8 {
         match self {

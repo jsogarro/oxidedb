@@ -17,11 +17,10 @@ pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
 }
 
 fn len(v: &Value) -> QResult<usize> {
-    match v {
-        Value::Atom(_) => Err(QError::Type),
-        Value::Vector(c) => Ok(c.len()),
-        Value::List(l) => Ok(l.len()),
+    if matches!(v, Value::Atom(_)) {
+        return Err(QError::Type);
     }
+    Ok(v.item_count())
 }
 
 /// The items `from..to` of a list; a general list renormalises, as every list built from items.

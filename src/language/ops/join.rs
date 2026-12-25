@@ -7,14 +7,6 @@ use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::value::Value;
 use std::borrow::Cow;
 
-fn len(v: &Value) -> usize {
-    match v {
-        Value::Atom(_) => 1,
-        Value::Vector(c) => c.len(),
-        Value::List(l) => l.len(),
-    }
-}
-
 /// The items of an operand; an atom is one item, a vector splits into atoms.
 fn items(v: &Value) -> Vec<Value> {
     match v {
@@ -35,14 +27,14 @@ pub(crate) fn column(v: &Value) -> Option<Cow<'_, Column>> {
 
 /// The result length, `'domain` past the element cap.
 fn total_len(left: &Value, right: &Value) -> QResult<usize> {
-    checked_len(index_as_long(len(left) + len(right)))
+    checked_len(index_as_long(left.item_count() + right.item_count()))
 }
 
 pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
     let total = total_len(left, right)?;
     Value::check_len_before_build(total, || Value::items_are_simple([left, right]))?;
     // Nothing to normalise from: the result keeps the right type, but () has none.
-    if len(left) + len(right) == 0 {
+    if left.item_count() + right.item_count() == 0 {
         return Ok(if matches!(right, Value::List(_)) {
             left
         } else {
@@ -76,7 +68,7 @@ mod tests {
     #[test]
     fn join_len_counts_general_list_items() {
         let one = Value::Atom(Atom::Integer(1));
-        assert_eq!(len(&general(3)), 3);
+        assert_eq!(general(3).item_count(), 3);
         assert_eq!(total_len(&general(3), &one), Ok(4));
         assert_eq!(total_len(&one, &general(3)), Ok(4));
     }
@@ -90,6 +82,6 @@ mod tests {
         assert_eq!(total_len(&general(MAX_ELEMS), &empty), Ok(MAX_ELEMS));
         assert_eq!(total_len(&general(MAX_ELEMS), &one), Err(QError::Domain));
         assert_eq!(total_len(&one, &general(MAX_ELEMS)), Err(QError::Domain));
-        assert_eq!(dyad(&general(4), &empty).map(|v| len(&v)), Ok(4));
+        assert_eq!(dyad(&general(4), &empty).map(|v| v.item_count()), Ok(4));
     }
 }

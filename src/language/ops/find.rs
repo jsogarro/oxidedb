@@ -125,14 +125,6 @@ fn check_needles(haystack: &Value, probe: &Value) -> QResult<()> {
     Ok(())
 }
 
-fn value_len(v: &Value) -> usize {
-    match v {
-        Value::Atom(_) => 1,
-        Value::Vector(c) => c.len(),
-        Value::List(l) => l.len(),
-    }
-}
-
 /// Key a set by the needles and scan the haystack once, removing each needle as it is seen and
 /// stopping once none remain.
 fn unseen_needles<K: Eq + Hash>(
@@ -266,7 +258,7 @@ fn membership_column(c: &Column, probe: &Value) -> QResult<Vec<bool>> {
         let key = atom_key(a);
         return Ok(vec![column_keys(c).any(|k| k == key)]);
     }
-    let probe_len = value_len(probe);
+    let probe_len = probe.item_count();
     Ok(membership_many(
         c.len(),
         probe_len,
@@ -286,8 +278,8 @@ fn membership_general(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> {
         return Ok(column_keys(c).map(|k| k == key).collect());
     }
     Ok(membership_many(
-        value_len(haystack),
-        value_len(probe),
+        haystack.item_count(),
+        probe.item_count(),
         || each_item(haystack),
         || each_item(probe),
         |_| 0,
@@ -370,7 +362,7 @@ fn find_column(c: &Column, right: &Value) -> QResult<Value> {
         let at = column_keys(c).position(|k| k == key).unwrap_or(c.len());
         return Ok(Value::Atom(Atom::Integer(index_as_long(at))));
     }
-    let probe_len = value_len(right);
+    let probe_len = right.item_count();
     let out = find_many(
         c.len(),
         probe_len,
@@ -389,7 +381,7 @@ fn find_list(left: &Value, l: &[Value], right: &Value) -> QResult<Value> {
     }
     let out = find_many(
         l.len(),
-        value_len(right),
+        right.item_count(),
         || l.iter().map(Cow::Borrowed),
         || each_item(right),
         |_| 0,
