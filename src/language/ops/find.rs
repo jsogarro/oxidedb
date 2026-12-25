@@ -315,17 +315,6 @@ fn distinct_slices<T: Copy>(a: &[T], b: &[T], key: fn(T) -> u64) -> QResult<Vec<
     Ok(out)
 }
 
-/// The first occurrence of each element, in order.
-fn distinct_column(c: &Column) -> QResult<Column> {
-    match c {
-        Column::Bool(v) => distinct_slices(v, &[], u64::from).map(Column::Bool),
-        Column::Long(v) => distinct_slices(v, &[], |n| n as u64).map(Column::Long),
-        Column::Float(v) => distinct_slices(v, &[], float_key).map(Column::Float),
-        Column::Char(v) => distinct_slices(v, &[], u64::from).map(Column::Char),
-        Column::Sym(v) => distinct_slices(v, &[], |s| u64::from(s.id())).map(Column::Sym),
-    }
-}
-
 /// The first occurrence of each element across two same-typed columns, in order; `None` if their
 /// types differ.
 pub(crate) fn distinct_pair(a: &Column, b: &Column) -> Option<QResult<Column>> {
@@ -344,7 +333,9 @@ pub(crate) fn distinct_pair(a: &Column, b: &Column) -> Option<QResult<Column>> {
 pub(crate) fn distinct(v: &Value) -> QResult<Value> {
     match v {
         Value::Atom(_) => Err(QError::Type),
-        Value::Vector(c) => Ok(Value::vector(distinct_column(c)?)),
+        Value::Vector(c) => Ok(Value::vector(
+            distinct_pair(c, &c.slice(0, 0)).expect("same column type")?,
+        )),
         Value::List(l) => {
             let mut seen = HashSet::new();
             let keep: Vec<usize> = (0..l.len()).filter(|&i| seen.insert(&l[i])).collect();
