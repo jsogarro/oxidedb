@@ -6,7 +6,7 @@
 use super::{atomic, long_to_float, Flat};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
-use crate::types::atom::Atom;
+use crate::types::atom::{float_order, Atom};
 use crate::types::column::Column;
 use crate::types::sym::Sym;
 use crate::types::value::Value;
@@ -64,12 +64,6 @@ fn at(f: &Flat, i: usize) -> QResult<Item> {
         Flat::Col(Column::Char(v)) => Ok(Item::Char(v[i])),
         Flat::Col(Column::Sym(v)) => Ok(Item::Sym(v[i])),
     }
-}
-
-/// Null sorts below everything, including -0w, and equals itself.
-fn float_order(a: f64, b: f64) -> Ordering {
-    a.partial_cmp(&b)
-        .unwrap_or_else(|| b.is_nan().cmp(&a.is_nan()))
 }
 
 /// Order two elements of the same kind (the caller has checked the kinds).
