@@ -627,7 +627,7 @@ oxidedb> asc ()
 oxidedb> iasc ()
 `long$()
 ```
-When the items of a general list differ in type or in shape, q is inconsistent: `asc (1;`a)` returns the list unchanged, `asc (`a;1)` is a `'type` error and `iasc (1;`a)` is `0 1`. O does not guess, and refuses every such list:
+When the items of a general list differ in type, q is inconsistent: ``asc (1;`a)`` returns the list unchanged, ``asc (`a;1)`` is a `'type` error and ``iasc (1;`a)`` is `0 1`. O sorts a general list when all items have the same type code, and refuses any other mix with `'nyi: sort of a mixed list`:
 ```
 oxidedb> asc (1;`a)
 'nyi: sort of a mixed list
@@ -838,7 +838,7 @@ Some things that look as though they should work are not supported yet. Each giv
 - random numbers: `3?10`
 - depth indexes with an empty position (`m[1;]`), and replacing items with the three-argument `@`
 - casts to any type other than `` `float ``, `` `long `` and `` `boolean ``, and the conditional `$[c;t;f]`
-- sorting a list whose items differ in type or shape
+- sorting a general list whose items do not all have the same type code
 - the literals `0W`, `0x2b` (a byte), `42h`, `42i` and `42j`
 
 ## Exercises
@@ -870,12 +870,12 @@ Some things that look as though they should work are not supported yet. Each giv
 - `not` tests for zero and `null` for the null of the type; both work item by item; there is no byte type, so `0xff` is a parse error
 - `first`, `last`, `reverse` and `raze` reshape a list; `first` and `last` of an empty vector are the typed null, and of an empty general list `'nyi: generic null`
 - `where` turns a boolean vector into positions (a count vector into repeated positions); `til` takes a boolean
-- `sum`, `prd`, `min`, `max` and `avg` collapse a list to one value, skipping nulls, with the identity for an empty list; characters and symbols are `'type`, overflow is `'overflow`, and `avg` is always a float
+- `sum`, `prd`, `min`, `max` and `avg` collapse a list to one value, skipping nulls, with the identity for an empty list; `sum`, `prd` and `avg` refuse characters and symbols (`'type`), `min` and `max` compare characters and refuse a symbol vector (`'type`), overflow is `'overflow`, and `avg` is always a float
 - `|` is the larger and `&` the smaller, item by item; on booleans they are *or* and *and*; there is no `0W` literal and no byte
 - `d^x` replaces the nulls of `x` with `d`; O accepts only a long with a float across types
 - `n_v` drops `n` items (negative from the end), `0 2_v` cuts at ascending indexes, `v_i` removes one item; write spaces around `_` after a name
 - `distinct` keeps the first of each; `x?y` finds the first position and gives the length for a miss; `in`, `except`, `inter` and `union` are infix keywords; `x within y` is inclusive and wants exactly two bounds in `y`
-- `asc` and `desc` sort, `iasc` and `idesc` give the positions that would sort, equal items keep their order, nulls are lowest, `asc` prints no `` `s# ``, and a mixed list is `'nyi`
+- `asc` and `desc` sort, `iasc` and `idesc` give the positions that would sort, equal items keep their order, nulls are lowest, `asc` prints no `` `s# ``, and a general list sorts when all items have the same type code (`'nyi: sort of a mixed list` otherwise)
 - `L[a;b;c]` indexes level by level, `x@i` and `@[x;i]` index a list, out of range is a null, `m[1;]` is not supported yet
 - `string` makes text (a one-character string prints with a comma), `` `$ `` makes a symbol from a string, and `` `float$ ``, `` `long$ `` and `` `boolean$ `` cast item by item
 - `div` rounds down, `mod` is the matching remainder, and dividing by zero gives the null
