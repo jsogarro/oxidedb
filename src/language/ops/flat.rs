@@ -17,7 +17,7 @@ pub(in crate::language) enum Flat<'a> {
 
 /// One comparable element. Longs stay exact; a float on either side makes both floats.
 #[derive(Clone, Copy)]
-pub(super) enum Item {
+pub(in crate::language) enum Item {
     Long(i64),
     Float(f64),
     Char(char),
@@ -57,7 +57,7 @@ pub(super) fn kind(f: &Flat) -> QResult<Kind> {
 }
 
 /// Element `i` of an operand; an atom is the same element at every `i`.
-pub(super) fn at(f: &Flat, i: usize) -> QResult<Item> {
+pub(in crate::language) fn at(f: &Flat, i: usize) -> QResult<Item> {
     match f {
         Flat::Atom(a) => item(a),
         Flat::Col(Column::Bool(v)) => Ok(Item::Long(i64::from(v[i]))),
@@ -86,7 +86,7 @@ pub(super) fn order(a: Item, b: Item) -> Ordering {
 
 impl Item {
     /// The value of a long item; the caller has fixed the result type as long.
-    pub(super) fn as_long(self) -> i64 {
+    pub(in crate::language) fn as_long(self) -> i64 {
         match self {
             Item::Long(n) => n,
             _ => unreachable!("a long result holds only long items"),
@@ -94,7 +94,7 @@ impl Item {
     }
 
     /// The value of a number item as a float; a long null is NaN.
-    pub(super) fn as_float(self) -> f64 {
+    pub(in crate::language) fn as_float(self) -> f64 {
         match self {
             Item::Long(n) => long_to_float(n),
             Item::Float(x) => x,
@@ -111,7 +111,7 @@ fn len(f: &Flat) -> Option<usize> {
 }
 
 /// Result length of two operands: `None` for two atoms, a scalar side takes the other's length.
-pub(super) fn result_len(left: &Flat, right: &Flat) -> QResult<Option<usize>> {
+pub(in crate::language) fn result_len(left: &Flat, right: &Flat) -> QResult<Option<usize>> {
     match (len(left), len(right)) {
         (None, None) => Ok(None),
         (Some(n), None) | (None, Some(n)) => Ok(Some(n)),
