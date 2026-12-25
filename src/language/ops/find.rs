@@ -226,11 +226,11 @@ pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> 
 
 /// `v` restricted to the items at `keep`, in order; a vector keeps its type even when empty.
 pub(crate) fn select(v: &Value, keep: &[usize]) -> Value {
-    if let Value::Vector(c) = v {
-        return Value::Vector(Rc::new(c.permute(keep)));
+    match v {
+        Value::Vector(c) => Value::Vector(Rc::new(c.permute(keep))),
+        Value::List(l) => Value::from_items(keep.iter().map(|&i| l[i].clone()).collect()),
+        Value::Atom(_) => Value::from_items(vec![v.clone(); keep.len()]),
     }
-    let held = items(v);
-    Value::from_items(keep.iter().map(|&i| held[i].clone()).collect())
 }
 
 /// Indices are below `MAX_ELEMS`, so the conversion cannot saturate.
@@ -289,14 +289,16 @@ pub(crate) fn distinct_pair(a: &Column, b: &Column) -> Option<QResult<Column>> {
 }
 
 pub(crate) fn distinct(v: &Value) -> QResult<Value> {
-    reject_atom(v)?;
-    if let Value::Vector(c) = v {
-        return Ok(Value::Vector(Rc::new(distinct_column(c)?)));
+    match v {
+        Value::Atom(_) => Err(QError::Type),
+        Value::Vector(c) => Ok(Value::Vector(Rc::new(distinct_column(c)?))),
+        Value::List(l) => {
+            let mut seen = HashSet::new();
+            let keep: Vec<usize> = (0..l.len()).filter(|&i| seen.insert(&l[i])).collect();
+            drop(seen);
+            Ok(select(v, &keep))
+        }
     }
-    let held = items(v);
-    let mut seen = HashSet::new();
-    let keep: Vec<usize> = (0..held.len()).filter(|&i| seen.insert(&held[i])).collect();
-    Ok(select(v, &keep))
 }
 
 /// `x?y`: the index of each item of `y` in `x`, or `count x` when absent.

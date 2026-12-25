@@ -242,3 +242,12 @@ fn except_and_inter_filter_typed_column_without_positions() {
         32,
     );
 }
+
+/// `distinct` and `select` read a general list in place rather than cloning the list into a
+/// temporary `Vec<Value>` before hashing or selecting.
+#[test]
+fn general_list_distinct_and_select_read_in_place() {
+    let setup = "l:(`a),til 899999";
+    peak_under(&[setup], "count distinct l", "900000", 60);
+    peak_under(&[setup], "count l except (5;`z)", "899999", 55);
+}
