@@ -297,10 +297,8 @@ fn glist_indexing() {
     // errors as for vectors
     assert_eq!(i.eval_line("l 0.5"), Err(QError::Type));
     assert_eq!(i.eval_line("l `a"), Err(QError::Type));
-    assert_eq!(
-        i.eval_line("l[0;1]"),
-        Err(QError::Nyi("depth indexing".into()))
-    );
+    // l[0] is an atom, which a second index cannot enter
+    assert_eq!(i.eval_line("l[0;1]"), Err(QError::Type));
 }
 
 #[test]

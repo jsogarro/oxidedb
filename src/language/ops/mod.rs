@@ -45,6 +45,7 @@ fn dyad_unchecked(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
         Verb::Join => join::dyad(left, right),
         Verb::Match => Ok(matching::dyad(left, right)),
         Verb::Find => find::dyad(left, right),
+        Verb::At => crate::language::apply::apply(left, std::slice::from_ref(right)),
         _ => Err(QError::Nyi(verb.symbol().into())),
     }
 }

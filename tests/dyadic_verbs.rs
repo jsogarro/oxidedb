@@ -232,7 +232,6 @@ fn verbs_take_join_key_real_results() {
 #[test]
 fn verbs_other_punctuation_is_still_nyi() {
     assert_eq!(eval("1 $ 2"), Err(QError::Nyi("$".into())));
-    assert_eq!(eval("1 @ 2"), Err(QError::Nyi("@".into())));
     assert_eq!(eval("1 2 3/2"), Err(QError::Nyi("adverb '/'".into())));
 }
 
