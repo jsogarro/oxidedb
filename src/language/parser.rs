@@ -276,7 +276,7 @@ impl Parser {
                     Join::Verb(verb)
                 } else if let Some(name) = infix_keyword(self.peek()).filter(|_| {
                     // a keyword followed by `[` is a bracket call, not an infix join
-                    !matches!(self.tokens.get(self.current + 1), Some(Token::LeftBracket))
+                    !self.next_is_bracket()
                 }) {
                     let name = name.to_string();
                     self.advance();
@@ -390,8 +390,7 @@ impl Parser {
         if matches!(self.peek(), Token::Integer(_) | Token::Float(_)) {
             return self.numeric_run();
         }
-        if self.tokens.get(self.current..self.current + 2) == Some(&[Token::At, Token::LeftBracket])
-        {
+        if matches!(self.peek(), Token::At) && self.next_is_bracket() {
             return self.at_brackets();
         }
         if self.match_tokens(&[Token::Dollar]) {
@@ -444,16 +443,13 @@ impl Parser {
     fn at_brackets(&mut self) -> QResult<Expr> {
         self.current += 2;
         self.spend()?;
-        let mut args = self.bracket_args()?;
-        if args.len() != 2 {
+        let Ok([left, right]) = <[Expr; 2]>::try_from(self.bracket_args()?) else {
             return Err(QError::Nyi("@".into()));
-        }
-        let right = Box::new(args.pop().expect("two arguments"));
-        let left = Box::new(args.pop().expect("two arguments"));
+        };
         Ok(Expr::BinaryOp {
-            left,
+            left: Box::new(left),
             operator: Verb::At,
-            right,
+            right: Box::new(right),
         })
     }
 
@@ -514,11 +510,14 @@ impl Parser {
         })
     }
 
+    fn next_is_bracket(&self) -> bool {
+        matches!(self.tokens.get(self.current + 1), Some(Token::LeftBracket))
+    }
+
     /// Whether the next tokens are `@[` or `$[`, which begin a bracket-form noun rather than
     /// an infix verb join.
     fn starts_bracket_verb(&self) -> bool {
-        matches!(self.peek(), Token::At | Token::Dollar)
-            && matches!(self.tokens.get(self.current + 1), Some(Token::LeftBracket))
+        matches!(self.peek(), Token::At | Token::Dollar) && self.next_is_bracket()
     }
 
     fn match_tokens(&mut self, types: &[Token]) -> bool {
