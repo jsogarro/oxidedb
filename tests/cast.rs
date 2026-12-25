@@ -128,6 +128,11 @@ fn casts_keep_nulls_and_infinities() {
 }
 
 #[test]
+fn long_cast_saturates_out_of_range_floats() {
+    check(&[("`long$1e30", "0W"), ("`long$-1e30", "-0W")]);
+}
+
+#[test]
 fn casts_of_nothing_keep_the_target_type() {
     check(&[
         ("`long$()", "`long$()"),
