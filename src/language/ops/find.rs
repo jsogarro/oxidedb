@@ -180,30 +180,100 @@ fn first_of_needles<K: Eq + Hash>(
     first
 }
 
-/// For each needle, whether `haystack` holds it.
-pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> {
-    if let Value::Vector(c) = haystack {
-        check_needle_type(-c.type_code(), probe)?;
-        if let Value::Atom(a) = probe {
-            let key = atom_key(a);
-            return Ok(vec![column_keys(c).any(|k| k == key)]);
-        }
-        let probe_len = value_len(probe);
-        if probe_len < c.len() {
-            let hint = distinct_hint(needle_keys(probe), probe_len);
-            let unseen = unseen_needles(column_keys(c), needle_keys(probe), hint);
-            if unseen.is_empty() {
-                return Ok(vec![true; probe_len]);
-            }
-            return Ok(needle_keys(probe).map(|k| !unseen.contains(&k)).collect());
-        }
-        // inserted one by one: `collect` would reserve a slot per element, not per distinct one
-        let mut set = HashSet::with_capacity(distinct_hint(column_keys(c), c.len()));
-        for k in column_keys(c) {
-            set.insert(k);
-        }
-        return Ok(needle_keys(probe).map(|k| set.contains(&k)).collect());
+/// Which side keys the lookup table: fewer needles than haystack keys by the needles and scans
+/// the haystack once; otherwise the table holds the haystack.
+#[derive(Clone, Copy)]
+enum KeySide {
+    Needles,
+    Haystack,
+}
+
+fn key_side(haystack_len: usize, probe_len: usize) -> KeySide {
+    if probe_len < haystack_len {
+        KeySide::Needles
+    } else {
+        KeySide::Haystack
     }
+}
+
+fn column_hint(c: &Column, probe: &Value, probe_len: usize, side: KeySide) -> usize {
+    match side {
+        KeySide::Needles => distinct_hint(needle_keys(probe), probe_len),
+        KeySide::Haystack => distinct_hint(column_keys(c), c.len()),
+    }
+}
+
+/// For each needle, whether `haystack` holds it; keys the table by whichever side `key_side` picks.
+fn membership_many<K: Eq + Hash, IH: Iterator<Item = K>, IP: Iterator<Item = K>>(
+    haystack_len: usize,
+    probe_len: usize,
+    haystack: impl FnOnce() -> IH,
+    probe: impl Fn() -> IP,
+    hint: impl FnOnce(KeySide) -> usize,
+) -> Vec<bool> {
+    let side = key_side(haystack_len, probe_len);
+    match side {
+        KeySide::Needles => {
+            let unseen = unseen_needles(haystack(), probe(), hint(side));
+            if unseen.is_empty() {
+                return vec![true; probe_len];
+            }
+            probe().map(|k| !unseen.contains(&k)).collect()
+        }
+        KeySide::Haystack => {
+            // inserted one by one: `collect` would reserve a slot per element, not per distinct one
+            let mut set = HashSet::with_capacity(hint(side));
+            for k in haystack() {
+                set.insert(k);
+            }
+            probe().map(|k| set.contains(&k)).collect()
+        }
+    }
+}
+
+/// First index of each needle in `haystack`, or `haystack_len` when absent; keys the table by
+/// whichever side `key_side` picks.
+fn find_many<K: Eq + Hash, IH: Iterator<Item = K>, IP: Iterator<Item = K>>(
+    haystack_len: usize,
+    probe_len: usize,
+    haystack: impl FnOnce() -> IH,
+    probe: impl Fn() -> IP,
+    hint: impl FnOnce(KeySide) -> usize,
+) -> Vec<i64> {
+    let side = key_side(haystack_len, probe_len);
+    let miss = position_as_long(haystack_len);
+    let first = match side {
+        KeySide::Needles => first_of_needles(haystack(), probe(), hint(side), haystack_len),
+        KeySide::Haystack => {
+            let mut first = HashMap::with_capacity(hint(side));
+            for (i, k) in haystack().enumerate() {
+                first.entry(k).or_insert(i);
+            }
+            first
+        }
+    };
+    probe()
+        .map(|k| first.get(&k).copied().map_or(miss, position_as_long))
+        .collect()
+}
+
+fn membership_column(c: &Column, probe: &Value) -> QResult<Vec<bool>> {
+    check_needle_type(-c.type_code(), probe)?;
+    if let Value::Atom(a) = probe {
+        let key = atom_key(a);
+        return Ok(vec![column_keys(c).any(|k| k == key)]);
+    }
+    let probe_len = value_len(probe);
+    Ok(membership_many(
+        c.len(),
+        probe_len,
+        || column_keys(c),
+        || needle_keys(probe),
+        |side| column_hint(c, probe, probe_len, side),
+    ))
+}
+
+fn membership_general(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> {
     check_needles(haystack, probe)?;
     if let (Value::Atom(a), Value::Vector(c)) = (haystack, probe) {
         if c.is_empty() {
@@ -212,16 +282,21 @@ pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> 
         let key = atom_key(a);
         return Ok(column_keys(c).map(|k| k == key).collect());
     }
-    let probe_len = value_len(probe);
-    if probe_len < value_len(haystack) {
-        let unseen = unseen_needles(each_item(haystack), each_item(probe), 0);
-        if unseen.is_empty() {
-            return Ok(vec![true; probe_len]);
-        }
-        return Ok(each_item(probe).map(|n| !unseen.contains(&n)).collect());
+    Ok(membership_many(
+        value_len(haystack),
+        value_len(probe),
+        || each_item(haystack),
+        || each_item(probe),
+        |_| 0,
+    ))
+}
+
+/// For each needle, whether `haystack` holds it.
+pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> {
+    match haystack {
+        Value::Vector(c) => membership_column(c, probe),
+        _ => membership_general(haystack, probe),
     }
-    let set: HashSet<Cow<Value>> = each_item(haystack).collect();
-    Ok(each_item(probe).map(|n| set.contains(&n)).collect())
 }
 
 /// `v` restricted to the items at `keep`, in order; a vector keeps its type even when empty.
@@ -301,69 +376,45 @@ pub(crate) fn distinct(v: &Value) -> QResult<Value> {
     }
 }
 
+fn find_column(c: &Column, right: &Value) -> QResult<Value> {
+    check_needle_type(-c.type_code(), right)?;
+    if let Value::Atom(a) = right {
+        let key = atom_key(a);
+        let at = column_keys(c).position(|k| k == key).unwrap_or(c.len());
+        return Ok(Value::Atom(Atom::Integer(position_as_long(at))));
+    }
+    let probe_len = value_len(right);
+    let out = find_many(
+        c.len(),
+        probe_len,
+        || column_keys(c),
+        || needle_keys(right),
+        |side| column_hint(c, right, probe_len, side),
+    );
+    Ok(Value::Vector(Rc::new(Column::Long(out))))
+}
+
+fn find_list(left: &Value, l: &[Value], right: &Value) -> QResult<Value> {
+    check_needles(left, right)?;
+    if let Value::Atom(_) = right {
+        let at = l.iter().position(|item| item == right).unwrap_or(l.len());
+        return Ok(Value::Atom(Atom::Integer(position_as_long(at))));
+    }
+    let out = find_many(
+        l.len(),
+        value_len(right),
+        || l.iter().map(Cow::Borrowed),
+        || each_item(right),
+        |_| 0,
+    );
+    Ok(Value::Vector(Rc::new(Column::Long(out))))
+}
+
 /// `x?y`: the index of each item of `y` in `x`, or `count x` when absent.
 pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
     match left {
         Value::Atom(_) => Err(QError::Nyi("roll".into())),
-        Value::Vector(c) => {
-            check_needle_type(-c.type_code(), right)?;
-            if let Value::Atom(a) = right {
-                let key = atom_key(a);
-                let at = column_keys(c).position(|k| k == key);
-                return Ok(Value::Atom(Atom::Integer(position_as_long(
-                    at.unwrap_or(c.len()),
-                ))));
-            }
-            let probe_len = value_len(right);
-            if probe_len < c.len() {
-                let hint = distinct_hint(needle_keys(right), probe_len);
-                let first = first_of_needles(column_keys(c), needle_keys(right), hint, c.len());
-                let out = needle_keys(right)
-                    .map(|k| position_as_long(first.get(&k).copied().unwrap_or(c.len())))
-                    .collect();
-                return Ok(Value::Vector(Rc::new(Column::Long(out))));
-            }
-            let mut first = HashMap::with_capacity(distinct_hint(column_keys(c), c.len()));
-            for (i, k) in column_keys(c).enumerate() {
-                first.entry(k).or_insert(i);
-            }
-            let index = |k: u64| {
-                first
-                    .get(&k)
-                    .copied()
-                    .map_or_else(|| position_as_long(c.len()), position_as_long)
-            };
-            Ok(Value::Vector(Rc::new(Column::Long(
-                needle_keys(right).map(index).collect(),
-            ))))
-        }
-        Value::List(l) => {
-            check_needles(left, right)?;
-            if let Value::Atom(_) = right {
-                let at = l.iter().position(|item| item == right).unwrap_or(l.len());
-                return Ok(Value::Atom(Atom::Integer(position_as_long(at))));
-            }
-            if value_len(right) < l.len() {
-                let first =
-                    first_of_needles(l.iter().map(Cow::Borrowed), each_item(right), 0, l.len());
-                let out = each_item(right)
-                    .map(|n| position_as_long(first.get(&n).copied().unwrap_or(l.len())))
-                    .collect();
-                return Ok(Value::Vector(Rc::new(Column::Long(out))));
-            }
-            let mut first = HashMap::new();
-            for (i, item) in l.iter().enumerate() {
-                first.entry(item).or_insert(i);
-            }
-            let index = |n: Cow<Value>| {
-                first
-                    .get(&*n)
-                    .copied()
-                    .map_or_else(|| position_as_long(l.len()), position_as_long)
-            };
-            Ok(Value::Vector(Rc::new(Column::Long(
-                each_item(right).map(index).collect(),
-            ))))
-        }
+        Value::Vector(c) => find_column(c, right),
+        Value::List(l) => find_list(left, l, right),
     }
 }
