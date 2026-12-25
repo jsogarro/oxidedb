@@ -17,12 +17,13 @@ mod take;
 use flat::Flat;
 
 use crate::error::{QError, QResult};
+use crate::language::apply::apply;
 use crate::language::ast::Verb;
 use crate::types::value::Value;
 
 /// Apply a binary verb. Verbs without a kernel yet give `'nyi: <verb>`.
 pub fn dyad(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
-    limited(dyad_unchecked(verb, left, right)?)
+    limited(dyad_uncapped(verb, left, right)?)
 }
 
 /// A list a verb returns must respect the nesting and size caps (`Value::check_nesting`):
@@ -34,7 +35,7 @@ fn limited(result: Value) -> QResult<Value> {
     Ok(result)
 }
 
-fn dyad_unchecked(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
+fn dyad_uncapped(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
     match verb {
         Verb::Add | Verb::Subtract | Verb::Multiply | Verb::Divide => {
             arith::dyad(verb, left, right)
@@ -52,7 +53,7 @@ fn dyad_unchecked(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
         Verb::Find => find::dyad(left, right),
         Verb::Fill => fill::dyad(left, right),
         Verb::Drop => drop::dyad(left, right),
-        Verb::At => crate::language::apply::apply(left, std::slice::from_ref(right)),
+        Verb::At => apply(left, std::slice::from_ref(right)),
         Verb::Cast => cast::dyad(left, right),
         _ => Err(QError::Nyi(verb.symbol().into())),
     }
