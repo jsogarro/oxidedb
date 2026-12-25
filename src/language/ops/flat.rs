@@ -7,7 +7,7 @@ use crate::types::column::Column;
 use crate::types::sym::Sym;
 use std::cmp::Ordering;
 
-/// Long null is the i64::MIN sentinel; as a float it is NaN.
+/// Long null is the `i64::MIN` sentinel; as a float it is NaN.
 pub(super) fn long_to_float(n: i64) -> f64 {
     if n == i64::MIN {
         f64::NAN
