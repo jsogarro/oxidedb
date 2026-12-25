@@ -403,15 +403,15 @@ impl Lexer {
     }
 
     /// A numeric literal is a body (`-?digits*[.digits*][e[+-]digits]`) followed
-    /// by the whole identifier run glued to it. Once the body is read,
-    /// `number_token` decides the (body, suffix) pair in one match, so a number
-    /// running into a letter or `_` (`2x`, `1E3`, `1_000`) is one invalid
-    /// literal rather than two tokens. A bare exponent (`1ex`) is the exception:
+    /// by the letters and digits glued to it, up to a `_`: as in q, a number never
+    /// continues into `_`, which is the drop verb (`2_v`, `1_000`). Once the body is
+    /// read, `number_token` decides the (body, suffix) pair in one match, so a number
+    /// running into a letter (`2x`, `1E3`) is one invalid literal rather than two tokens. A bare exponent (`1ex`) is the exception:
     /// it fails in the body, before any suffix is read.
     fn read_number(&mut self) -> QResult<Token> {
         let (body, is_float) = self.read_body()?;
         let mut suffix = String::new();
-        while let Some(ch) = self.current_char.filter(|c| is_ident_char(*c)) {
+        while let Some(ch) = self.current_char.filter(char::is_ascii_alphanumeric) {
             suffix.push(ch);
             self.advance();
         }

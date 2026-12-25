@@ -70,7 +70,7 @@ fn lex_digit_then_b_identifier_is_not_boolean() {
     // `10b` is a boolean vector now (see tests/lex_lists.rs).
     assert_eq!(lex("10b"), vec![Token::BoolList(vec![true, false])]);
     // a number glued to an identifier character is an invalid literal
-    for src in ["0b1", "1bc", "1b_"] {
+    for src in ["0b1", "1bc"] {
         assert!(Lexer::new(src).tokenize().is_err(), "{src}");
     }
 }

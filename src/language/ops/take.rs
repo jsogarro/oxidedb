@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 /// The count must be a long atom (a boolean counts as 0 or 1; the long null,
 /// like q, is a type error). A list of counts would reshape.
-fn count(left: &Value) -> QResult<i64> {
+pub(super) fn count(left: &Value) -> QResult<i64> {
     match left {
         Value::Atom(Atom::Integer(i64::MIN)) => Err(QError::Type),
         Value::Atom(Atom::Integer(n)) => Ok(*n),
