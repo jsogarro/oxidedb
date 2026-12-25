@@ -252,15 +252,28 @@ impl Column {
     pub fn take(&self, n: i64) -> QResult<Column> {
         let count = checked_len(n.checked_abs().ok_or(QError::Domain)?)?;
         let len = self.len();
-        if len == 0 {
-            return Ok(self.index(&vec![-1; count]));
-        }
-        let start = if n < 0 { (len - count % len) % len } else { 0 };
-        if count <= len {
+        let start = if n < 0 && len > 0 {
+            (len - count % len) % len
+        } else {
+            0
+        };
+        if len > 0 && count <= len {
             return Ok(self.slice(start, start + count));
         }
-        let idx: Vec<i64> = (0..count).map(|k| ((start + k) % len) as i64).collect();
-        Ok(self.index(&idx))
+        // an empty column repeats its null
+        fn repeat<T: Copy>(v: &[T], null: T, start: usize, count: usize) -> Vec<T> {
+            if v.is_empty() {
+                return vec![null; count];
+            }
+            v.iter().copied().cycle().skip(start).take(count).collect()
+        }
+        Ok(match self {
+            Column::Bool(v) => Column::Bool(repeat(v, false, start, count)),
+            Column::Long(v) => Column::Long(repeat(v, i64::MIN, start, count)),
+            Column::Float(v) => Column::Float(repeat(v, f64::NAN, start, count)),
+            Column::Char(v) => Column::Char(repeat(v, ' ', start, count)),
+            Column::Sym(v) => Column::Sym(repeat(v, Sym::NULL, start, count)),
+        })
     }
 
     /// Join two columns of the same type; `None` when the types differ so the

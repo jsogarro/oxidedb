@@ -132,3 +132,12 @@ fn minmax_and_integer_division_collect_the_typed_column() {
     bounded(&["x:til 3000000"], "count x mod 7", N, 28);
     bounded(&["x:til 3000000"], "count x within 5 9", N, 12);
 }
+
+/// Taking past the end builds the cycle directly: the 24 MB result and no index vector.
+#[test]
+fn take_past_the_end_builds_the_cycle_without_an_index() {
+    bounded(&[], "count 3000000#7", N, 26);
+    bounded(&[], "count 3000000#1 2 3", N, 26);
+    bounded(&[], "count -3000000#1 2 3", N, 26);
+    bounded(&[], "count 3000000#0#0", N, 26);
+}
