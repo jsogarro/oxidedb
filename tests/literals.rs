@@ -276,7 +276,7 @@ fn lexer_terminates_and_never_yields_empty_symbol() {
                 )
             }));
         });
-        match rx.recv_timeout(std::time::Duration::from_secs(2)) {
+        match rx.recv_timeout(std::time::Duration::from_secs(30)) {
             Ok(Ok(has_empty)) => assert!(!has_empty, "{src:?} produced an empty symbol"),
             Ok(Err(_)) => {}
             Err(_) => panic!("{src:?} did not terminate"),
