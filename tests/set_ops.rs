@@ -1,0 +1,216 @@
+//! `distinct`, dyadic `?` (find) and the keywords `in except inter union`. Every expected
+//! result is a row of the verification comment on issue #115 or was run in q 4.1; where O
+//! differs from q on purpose the test says so.
+
+use oxidedb::Interpreter;
+
+fn run(src: &str) -> String {
+    match Interpreter::new().eval_line(src) {
+        Ok(Some(v)) => v.to_string(),
+        Ok(None) => String::new(),
+        Err(e) => e.to_string(),
+    }
+}
+
+fn check(rows: &[(&str, &str)]) {
+    for (src, want) in rows {
+        assert_eq!(run(src), *want, "{src}");
+    }
+}
+
+/// Shape-exact comparison through `~`, for results (empty vectors, mixed lists) whose display
+/// is not what the test is about.
+fn matches(rows: &[&str]) {
+    for src in rows {
+        assert_eq!(run(src), "1b", "{src}");
+    }
+}
+
+#[test]
+fn distinct_keeps_first_occurrences() {
+    check(&[
+        ("distinct 1 2 1 3 2", "1 2 3"),
+        ("distinct 1 0N 0N 2", "1 0N 2"),
+        ("distinct `a`b`a", "`a`b"),
+        (r#"distinct "abca""#, r#""abc""#),
+        ("distinct 5", "'type"),
+    ]);
+    matches(&[
+        "(distinct 0n 0n 1f)~0n 1f",
+        "(distinct 0#0)~0#0",
+        "(distinct ())~()",
+        "(distinct (1;2;1;`a;`a))~(1;2;`a)",
+        "(distinct (1 2;1 2;3))~(1 2;3)",
+    ]);
+}
+
+#[test]
+fn find_returns_first_index_or_the_count() {
+    check(&[
+        ("10 20 30?20", "1"),
+        ("10 20 30?40", "3"),
+        ("10 20 30?20 40", "1 3"),
+        ("`a`b`c?`b", "1"),
+        (r#""abc"?"c""#, "2"),
+        (r#""abc"?"cx""#, "2 3"),
+        ("`a`b?`b`z", "1 2"),
+        ("1 0N 3?0N", "1"),
+        ("1 2 3?0N", "3"),
+        ("1 2 1?1", "0"),
+        ("1 2 3?2 4", "1 3"),
+        ("1 2 3?1 2 3", "0 1 2"),
+        ("()?1", "0"),
+        ("()?1 2", "0 0"),
+    ]);
+    matches(&["(1 2 3?())~0#0", "((0#0)?1)~0"]);
+}
+
+#[test]
+fn find_is_type_strict() {
+    for src in [
+        "1 2 3?2f",
+        "1 2 3?2 3f",
+        "1 2 3?`a",
+        r#""abc"?1"#,
+        r#"`a`b?"a""#,
+        "1 2 3?1b",
+        "01b?1",
+        "1 2 3?0n",
+        "1 2 3f?2",
+        "(0#0)?1f",
+    ] {
+        assert_eq!(run(src), "'type", "{src}");
+    }
+}
+
+#[test]
+fn find_in_a_general_list_matches_whole_items() {
+    check(&[
+        ("(10;`a;2f)?2f", "2"),
+        ("(10;`a;2f)?`a`b", "1 3"),
+        ("(1;2f)?(1;2f)", "0 1"),
+        ("(1 2;3 4)?(3 4;1 2)", "1 0"),
+    ]);
+}
+
+#[test]
+fn roll_and_deal_are_not_yet_implemented() {
+    check(&[("3?10", "'nyi: roll"), ("5?1 2 3", "'nyi: roll")]);
+}
+
+// Deviation: q finds a whole vector among the items of a list of lists (`(1 2;3 4)?1 2` is
+// `0`) but item-wise in other lists; O has no rule for telling them apart yet.
+#[test]
+fn a_vector_against_a_list_of_lists_is_nyi() {
+    check(&[
+        ("(1 2;3 4)?1 2", "'nyi: a vector against a list of lists"),
+        ("in[1 2;(1 2;3)]", "'nyi: a vector against a list of lists"),
+    ]);
+}
+
+#[test]
+fn in_tests_each_item_of_x() {
+    check(&[
+        ("in[2;1 2 3]", "1b"),
+        ("in[1 4;1 2 3]", "10b"),
+        (r#"in["a";"abc"]"#, "1b"),
+        ("in[5;1 2 3]", "0b"),
+        ("in[1;()]", "0b"),
+        ("in[1 2;()]", "00b"),
+        ("in[1;2]", "0b"),
+        ("in[1 2;2]", "01b"),
+        ("in[1;2 1]", "1b"),
+        ("in[(1 2;3);(1 2;4)]", "10b"),
+        ("in[1 0N;0N 2]", "01b"),
+        ("in[2f;1 2 3]", "'type"),
+        ("in[`a;1 2 3]", "'type"),
+        ("in[1 2f;1 2 3]", "'type"),
+    ]);
+    matches(&["in[();1 2]~0#0b"]);
+}
+
+#[test]
+fn except_drops_items_found_in_y() {
+    check(&[
+        ("except[1 2 3 2;2]", "1 3"),
+        ("except[1 2 3 2 1;2]", "1 3 1"),
+        ("except[1 2 3;5 6]", "1 2 3"),
+        ("except[1 2 3;2 3]", ",1"),
+        ("except[`a`b;`a]", ",`b"),
+        ("except[1 2;()]", "1 2"),
+        ("except[1;1]", "'type"),
+        ("except[1 2 3;`a]", "'type"),
+        ("except[1 2;1 2f]", "'type"),
+    ]);
+    matches(&[
+        "except[1 2 3;1 2 3]~0#0",
+        "except[1 2 3;1 2 3 4]~0#0",
+        "except[();1]~()",
+    ]);
+}
+
+#[test]
+fn inter_keeps_items_of_x_found_in_y() {
+    check(&[
+        ("inter[1 2 3;2 3 4]", "2 3"),
+        ("inter[1 2 2 3;2 2]", "2 2"),
+        ("inter[3 2 1;1 2 3 4]", "3 2 1"),
+        ("inter[1 2 2;2 2 2]", "2 2"),
+        ("inter[1 2;2]", ",2"),
+        ("inter[(1;`a);(`a;2)]", ",`a"),
+        ("inter[1;1]", "'type"),
+        ("inter[1 2;`a]", "'type"),
+    ]);
+    matches(&[
+        "inter[1 2;3 4]~0#0",
+        "inter[1 2;()]~0#0",
+        "inter[();1 2]~()",
+    ]);
+}
+
+// Deviation: q 4.1 accepts a float atom against longs in `except` and `inter` (`except[1 2 3;2f]`
+// is `1 3`, `inter[1 2 3;2f]` is `,2`) though `in[2f;1 2 3]` is `'type`; O is `'type` for all.
+#[test]
+fn a_float_atom_against_longs_is_type_in_except_and_inter() {
+    check(&[("except[1 2 3;2f]", "'type"), ("inter[1 2 3;2f]", "'type")]);
+}
+
+#[test]
+fn union_is_the_distinct_join() {
+    check(&[
+        ("union[1 2;2 3]", "1 2 3"),
+        ("union[1 2 1;2 3 3]", "1 2 3"),
+        ("union[`a`b;`b`c]", "`a`b`c"),
+        (r#"union["ab";"bc"]"#, r#""abc""#),
+        ("union[1 0N;0N 2]", "1 0N 2"),
+        ("union[1;2]", "1 2"),
+        ("union[1;1]", ",1"),
+        ("union[1 2;3]", "1 2 3"),
+        ("union[1;2 3]", "1 2 3"),
+        ("union[();1 2]", "1 2"),
+        ("union[1 2;()]", "1 2"),
+    ]);
+    matches(&[
+        "union[();()]~()",
+        "union[1 2;3f]~(1;2;3f)",
+        "union[1 2;`a]~(1;2;`a)",
+        "union[(1;`a);(`a;2)]~(1;`a;2)",
+    ]);
+}
+
+// Q for Mortals 3e, Ch 3 §3.9.6 Find.
+#[test]
+fn q4m_ch3_3_9_6_find() {
+    check(&[
+        ("1001 1002 1003?1002", "1"),
+        ("1001 1002 1003?1004", "3"),
+        // the book leaves this cell blank; the value is from q 4.1
+        ("1001 1002 1003?1003 1001", "2 0"),
+    ]);
+}
+
+// Q for Mortals 3e, Ch 3 §3.12.2 distinct.
+#[test]
+fn q4m_ch3_3_12_2_distinct() {
+    check(&[("distinct 1 2 3 2 3 4 6 4 3 5 6", "1 2 3 4 6 5")]);
+}
