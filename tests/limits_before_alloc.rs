@@ -9,11 +9,15 @@ use oxidedb::QError;
 
 const PEAK_BUDGET: usize = 64 * 1024 * 1024;
 
-fn refused_small(setup: &[&str], last: &str, is_expected: fn(&QError) -> bool) {
+fn refused_under(setup: &[&str], last: &str, is_expected: fn(&QError) -> bool, budget: usize) {
     let (result, peak) = run(setup, last);
     let err = result.expect_err(last);
     assert!(is_expected(&err), "{last}: got {err:?}");
-    assert!(peak < PEAK_BUDGET, "{last}: peak {} MB", peak >> 20);
+    assert!(peak < budget, "{last}: peak {} MB", peak >> 20);
+}
+
+fn refused_small(setup: &[&str], last: &str, is_expected: fn(&QError) -> bool) {
+    refused_under(setup, last, is_expected, PEAK_BUDGET);
 }
 
 fn is_limit(e: &QError) -> bool {
@@ -80,7 +84,9 @@ fn an_index_that_stays_a_vector_is_still_built() {
 
 #[test]
 fn string_of_a_vector_past_the_cap_is_refused_before_building() {
-    refused_small(&["x:til 10000000"], "string x", is_limit);
+    // 1 MB budget: the in-loop check allocates tens of MB before stopping, so only the up-front
+    // length check stays under it.
+    refused_under(&["x:til 10000000"], "string x", is_limit, 1 << 20);
 }
 
 /// The strings of a vector are totalled as they are built, so the cap is hit after the first few
