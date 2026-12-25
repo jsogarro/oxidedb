@@ -5,7 +5,7 @@ use crate::language::{
     lexer::Token,
 };
 use crate::types::atom::Atom;
-use crate::types::column::{checked_len, Column};
+use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::sym::Sym;
 use crate::types::value::Value;
 use std::rc::Rc;
@@ -103,7 +103,7 @@ fn infix_keyword(token: &Token) -> Option<&str> {
 
 /// A literal holds no more items than any other vector.
 fn capped(len: usize) -> QResult<()> {
-    checked_len(i64::try_from(len).unwrap_or(i64::MAX)).map(drop)
+    checked_len(index_as_long(len)).map(drop)
 }
 
 fn vector(column: Column) -> Expr {

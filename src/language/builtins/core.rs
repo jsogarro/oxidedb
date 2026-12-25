@@ -3,7 +3,7 @@ use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::language::ops;
 use crate::types::atom::Atom;
-use crate::types::column::{checked_len, Column};
+use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::value::Value;
 use std::rc::Rc;
 
@@ -33,9 +33,7 @@ fn count(args: &[Value]) -> QResult<Value> {
         Value::Vector(c) => c.len(),
         Value::List(items) => items.len(),
     };
-    Ok(Value::Atom(Atom::Integer(
-        i64::try_from(n).unwrap_or(i64::MAX),
-    )))
+    Ok(Value::Atom(Atom::Integer(index_as_long(n))))
 }
 
 fn neg(args: &[Value]) -> QResult<Value> {

@@ -18,6 +18,11 @@ pub fn checked_len(n: i64) -> QResult<usize> {
         .ok_or(QError::Domain)
 }
 
+/// Convert an index or length to a q long; counts are capped at `MAX_ELEMS`, so it cannot saturate.
+pub fn index_as_long(n: usize) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
 /// A typed vector. Mixed data is never a `Column`.
 #[derive(Debug, Clone)]
 pub enum Column {

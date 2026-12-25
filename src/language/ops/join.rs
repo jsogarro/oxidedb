@@ -4,7 +4,7 @@
 
 use super::find::items;
 use crate::error::QResult;
-use crate::types::column::{checked_len, Column};
+use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::value::Value;
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -28,7 +28,7 @@ fn column(v: &Value) -> Option<Cow<'_, Column>> {
 
 /// The result length, `'domain` past the element cap.
 fn total_len(left: &Value, right: &Value) -> QResult<usize> {
-    checked_len(i64::try_from(len(left) + len(right)).unwrap_or(i64::MAX))
+    checked_len(index_as_long(len(left) + len(right)))
 }
 
 pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {

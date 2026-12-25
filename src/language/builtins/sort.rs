@@ -1,7 +1,7 @@
 use super::BuiltinDef;
 use crate::error::{QError, QResult};
 use crate::types::atom::float_order;
-use crate::types::column::Column;
+use crate::types::column::{index_as_long, Column};
 use crate::types::sym::Sym;
 use crate::types::value::Value;
 use std::cmp::Ordering;
@@ -43,11 +43,10 @@ fn sort_column(c: &Column, descending: bool) -> Column {
 }
 
 fn sort_pairs<T: Copy>(x: &[T], descending: bool, cmp: impl Fn(&T, &T) -> Ordering) -> Vec<i64> {
-    // positions are below `MAX_ELEMS`, so the conversion cannot saturate
     let mut pairs: Vec<(T, i64)> = x
         .iter()
         .enumerate()
-        .map(|(i, &k)| (k, i64::try_from(i).unwrap_or(i64::MAX)))
+        .map(|(i, &k)| (k, index_as_long(i)))
         .collect();
     // every position is distinct, so breaking ties ascending makes the order strict and total;
     // unstable sort produces the same stable result without a scratch allocation
@@ -120,7 +119,7 @@ fn positions(v: &Value, descending: bool) -> QResult<Value> {
         Value::Vector(c) => column_positions(c, descending),
         Value::List(items) => list_permutation(items, descending)?
             .into_iter()
-            .map(|i| i64::try_from(i).unwrap_or(i64::MAX))
+            .map(index_as_long)
             .collect(),
     };
     Ok(Value::Vector(Rc::new(Column::Long(at))))

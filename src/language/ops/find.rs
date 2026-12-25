@@ -5,7 +5,7 @@
 
 use crate::error::{QError, QResult};
 use crate::types::atom::{float_key, Atom};
-use crate::types::column::{Column, MAX_ELEMS};
+use crate::types::column::{index_as_long, Column, MAX_ELEMS};
 use crate::types::value::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -241,7 +241,7 @@ fn find_many<K: Eq + Hash, IH: Iterator<Item = K>, IP: Iterator<Item = K>>(
     hint: impl FnOnce(KeySide) -> usize,
 ) -> Vec<i64> {
     let side = key_side(haystack_len, probe_len);
-    let miss = position_as_long(haystack_len);
+    let miss = index_as_long(haystack_len);
     let first = match side {
         KeySide::Needles => first_of_needles(haystack(), probe(), hint(side), haystack_len),
         KeySide::Haystack => {
@@ -253,7 +253,7 @@ fn find_many<K: Eq + Hash, IH: Iterator<Item = K>, IP: Iterator<Item = K>>(
         }
     };
     probe()
-        .map(|k| first.get(&k).copied().map_or(miss, position_as_long))
+        .map(|k| first.get(&k).copied().map_or(miss, index_as_long))
         .collect()
 }
 
@@ -306,11 +306,6 @@ pub(crate) fn select(v: &Value, keep: &[usize]) -> Value {
         Value::List(l) => Value::from_items(keep.iter().map(|&i| l[i].clone()).collect()),
         Value::Atom(_) => Value::from_items(vec![v.clone(); keep.len()]),
     }
-}
-
-/// Indices are below `MAX_ELEMS`, so the conversion cannot saturate.
-fn position_as_long(i: usize) -> i64 {
-    i64::try_from(i).unwrap_or(i64::MAX)
 }
 
 /// `'type` for an atom, which has no items to filter.
@@ -381,7 +376,7 @@ fn find_column(c: &Column, right: &Value) -> QResult<Value> {
     if let Value::Atom(a) = right {
         let key = atom_key(a);
         let at = column_keys(c).position(|k| k == key).unwrap_or(c.len());
-        return Ok(Value::Atom(Atom::Integer(position_as_long(at))));
+        return Ok(Value::Atom(Atom::Integer(index_as_long(at))));
     }
     let probe_len = value_len(right);
     let out = find_many(
@@ -398,7 +393,7 @@ fn find_list(left: &Value, l: &[Value], right: &Value) -> QResult<Value> {
     check_needles(left, right)?;
     if let Value::Atom(_) = right {
         let at = l.iter().position(|item| item == right).unwrap_or(l.len());
-        return Ok(Value::Atom(Atom::Integer(position_as_long(at))));
+        return Ok(Value::Atom(Atom::Integer(index_as_long(at))));
     }
     let out = find_many(
         l.len(),
