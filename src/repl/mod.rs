@@ -111,10 +111,7 @@ impl Repl {
     /// Piped stdin bypasses the line editor so output never depends on `TERM`.
     fn run_piped(&mut self) -> Result<()> {
         for raw in io::stdin().lock().lines() {
-            let Ok(raw) = raw else {
-                say("Goodbye!")?;
-                return Ok(());
-            };
+            let raw = raw.context("cannot read stdin")?;
             if !self.handle_line(&raw, false)? {
                 return Ok(());
             }

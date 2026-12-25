@@ -34,6 +34,10 @@ fn run() -> Result<()> {
         }
 
         let mut repl = Repl::new();
-        repl.run()
+        if let Err(e) = repl.run() {
+            warn(format!("{e:#}"));
+            std::process::exit(1);
+        }
+        Ok(())
     }
 }
