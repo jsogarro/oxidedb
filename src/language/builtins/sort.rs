@@ -14,7 +14,7 @@ pub const DEFS: &[BuiltinDef] = &[
     BuiltinDef::new("idesc", 1, idesc),
 ];
 
-fn sym_cmp(a: &Sym, b: &Sym) -> Ordering {
+fn sym_cmp(a: Sym, b: Sym) -> Ordering {
     if a == b {
         Ordering::Equal
     } else {
@@ -38,7 +38,7 @@ fn sort_column(c: &Column, descending: bool) -> Column {
         Column::Long(x) => Column::Long(sort_slice(x, descending, i64::cmp)),
         Column::Float(x) => Column::Float(sort_slice(x, descending, |a, b| float_order(*a, *b))),
         Column::Char(x) => Column::Char(sort_slice(x, descending, char::cmp)),
-        Column::Sym(x) => Column::Sym(sort_slice(x, descending, sym_cmp)),
+        Column::Sym(x) => Column::Sym(sort_slice(x, descending, |a, b| sym_cmp(*a, *b))),
     }
 }
 
@@ -65,7 +65,7 @@ fn column_positions(c: &Column, descending: bool) -> Vec<i64> {
         Column::Long(x) => sort_pairs(x, descending, i64::cmp),
         Column::Float(x) => sort_pairs(x, descending, |a, b| float_order(*a, *b)),
         Column::Char(x) => sort_pairs(x, descending, char::cmp),
-        Column::Sym(x) => sort_pairs(x, descending, sym_cmp),
+        Column::Sym(x) => sort_pairs(x, descending, |a, b| sym_cmp(*a, *b)),
     }
 }
 
