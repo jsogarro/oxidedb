@@ -401,8 +401,16 @@ impl Parser {
             return self.at_brackets();
         }
         if self.match_tokens(&[Token::Dollar]) {
-            // `$` has no monadic form; `$[c;t;f]` is the conditional
-            return Err(if self.check(&Token::LeftBracket) {
+            // Bare `$` (verb value) and `$[c;t;f]` (conditional) are not yet implemented;
+            // monadic `$x` has no meaning and signals `'$`, as in q.
+            return Err(if matches!(
+                self.peek(),
+                Token::Eof
+                    | Token::LeftBracket
+                    | Token::RightParen
+                    | Token::RightBracket
+                    | Token::Semicolon
+            ) {
                 QError::Nyi("$".into())
             } else {
                 QError::Signal("$".into())

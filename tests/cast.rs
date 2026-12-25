@@ -174,6 +174,11 @@ fn casts_of_nothing_keep_the_target_type() {
 fn dollar_needs_a_cast_target_on_the_left() {
     check(&[
         ("$1", "'$"),
+        ("$\"a\"", "'$"),
+        ("$", "'nyi: $"),
+        ("($)", "'nyi: $"),
+        ("$;1", "'nyi: $"),
+        ("count[$]", "'nyi: $"),
         ("1$2", "'type"),
         ("1.5$2", "'type"),
         ("(1;2)$3", "'type"),
