@@ -73,19 +73,8 @@ pub fn modulo(left: &Value, right: &Value) -> QResult<Value> {
     limited(intdiv::modulo(left, right)?)
 }
 
-/// The results of an item-wise pass, renormalised through `from_items`; the first error wins.
-fn renormalised(results: impl Iterator<Item = QResult<Value>>) -> QResult<Value> {
-    results.collect::<QResult<_>>().map(Value::from_items)
-}
-
-/// General path: item against item.
-fn pairwise<F: Leaf>(l: &[Value], r: &[Value], leaf: F) -> QResult<Value> {
-    if l.len() != r.len() {
-        return Err(QError::Length);
-    }
-    renormalised(l.iter().zip(r).map(|(x, y)| atomic(x, y, leaf)))
-}
-
+/// A kernel for a pair of atoms or vectors. `Copy` because `atomic` hands the same kernel to
+/// every item it recurses into.
 pub(super) trait Leaf: Fn(Flat, Flat) -> QResult<Value> + Copy {}
 impl<F: Fn(Flat, Flat) -> QResult<Value> + Copy> Leaf for F {}
 
@@ -108,4 +97,17 @@ pub(super) fn atomic<F: Leaf>(left: &Value, right: &Value, leaf: F) -> QResult<V
         (Value::List(l), Value::Atom(_)) => renormalised(l.iter().map(|x| atomic(x, right, leaf))),
         (Value::Atom(_), Value::List(r)) => renormalised(r.iter().map(|y| atomic(left, y, leaf))),
     }
+}
+
+/// The results of an item-wise pass, renormalised through `from_items`; the first error wins.
+fn renormalised(results: impl Iterator<Item = QResult<Value>>) -> QResult<Value> {
+    results.collect::<QResult<_>>().map(Value::from_items)
+}
+
+/// General path: item against item.
+fn pairwise<F: Leaf>(l: &[Value], r: &[Value], leaf: F) -> QResult<Value> {
+    if l.len() != r.len() {
+        return Err(QError::Length);
+    }
+    renormalised(l.iter().zip(r).map(|(x, y)| atomic(x, y, leaf)))
 }
