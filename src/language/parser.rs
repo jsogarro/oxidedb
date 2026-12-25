@@ -5,7 +5,7 @@ use crate::language::{
     lexer::Token,
 };
 use crate::types::atom::Atom;
-use crate::types::column::Column;
+use crate::types::column::{checked_len, Column};
 use crate::types::sym::Sym;
 use crate::types::value::Value;
 use std::rc::Rc;
@@ -99,6 +99,11 @@ fn infix_keyword(token: &Token) -> Option<&str> {
         }
         _ => None,
     }
+}
+
+/// A literal holds no more items than any other vector.
+fn capped(len: usize) -> QResult<()> {
+    checked_len(i64::try_from(len).unwrap_or(i64::MAX)).map(drop)
 }
 
 fn vector(column: Column) -> Expr {
@@ -402,11 +407,20 @@ impl Parser {
             Token::Boolean(b) => Ok(Expr::Lit(Value::Atom(Atom::Boolean(*b)))),
             Token::Character(c) => Ok(Expr::Lit(Value::Atom(Atom::Character(*c)))),
             Token::Sym(s) => Ok(Expr::Lit(Value::Atom(Atom::Symbol(Sym::intern(s))))),
-            Token::SymList(names) => Ok(vector(Column::Sym(
-                names.iter().map(|s| Sym::intern(s)).collect(),
-            ))),
-            Token::Str(s) => Ok(vector(Column::Char(s.chars().collect()))),
-            Token::BoolList(bits) => Ok(vector(Column::Bool(bits.clone()))),
+            Token::SymList(names) => {
+                capped(names.len())?;
+                Ok(vector(Column::Sym(
+                    names.iter().map(|s| Sym::intern(s)).collect(),
+                )))
+            }
+            Token::Str(s) => {
+                capped(s.chars().count())?;
+                Ok(vector(Column::Char(s.chars().collect())))
+            }
+            Token::BoolList(bits) => {
+                capped(bits.len())?;
+                Ok(vector(Column::Bool(bits.clone())))
+            }
             Token::Symbol(s) => Ok(Expr::Symbol(s.clone())),
             Token::LeftParen => self.paren(),
             token => {
@@ -468,6 +482,7 @@ impl Parser {
             self.current += 1;
         }
         let run = &self.tokens[start..self.current];
+        capped(run.len())?;
         let to_float = |t: &Token| match t {
             Token::Integer(i64::MIN) => f64::NAN,
             Token::Integer(n) => *n as f64,
