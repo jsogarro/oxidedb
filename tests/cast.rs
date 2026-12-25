@@ -91,8 +91,11 @@ fn casts_widen_and_narrow() {
         ("`float$1 2", "1 2f"),
         ("`float$1.5", "1.5"),
         ("`float$1b", "1f"),
+        ("`float$101b", "1 0 1f"),
         ("`long$1.5 2.5", "2 3"),
         ("`long$1b", "1"),
+        ("`long$101b", "1 0 1"),
+        ("`long$5", "5"),
         ("`long$1 2", "1 2"),
         ("`boolean$0 1 2", "011b"),
         ("`boolean$1b", "1b"),
@@ -138,6 +141,8 @@ fn casts_of_nothing_keep_the_target_type() {
         ("`long$()", "`long$()"),
         ("`float$()", "`float$()"),
         ("`boolean$()", "`boolean$()"),
+        ("`long$0#0b", "`long$()"),
+        ("`float$0#0b", "`float$()"),
     ]);
 }
 

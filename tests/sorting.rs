@@ -90,7 +90,14 @@ fn symbols_characters_and_booleans() {
 
 #[test]
 fn float_nulls_sort_first() {
-    check(&[("iasc 0n 1 -5f", "0 2 1"), ("iasc 0n 0n 1f", "0 1 2")]);
+    check(&[
+        ("iasc 0n 1 -5f", "0 2 1"),
+        ("iasc 0n 0n 1f", "0 1 2"),
+        ("asc 0n 1.0 -0.0 0.0 0n -0.0 1.0", "0n 0n -0 0 -0 1 1"),
+        ("desc 0n 1.0 -0.0 0.0 0n -0.0 1.0", "1 1 -0 0 -0 0n 0n"),
+        ("asc 3 1 2f", "1 2 3f"),
+        ("desc 3 1 0w -0w 2f", "0w 3 2 1 -0w"),
+    ]);
 }
 
 #[test]

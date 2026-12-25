@@ -103,6 +103,9 @@ fn where_book_example() {
 #[test]
 fn reverse_vectors_atoms_and_lists() {
     assert_eq!(show("reverse 1 2 3"), "3 2 1");
+    assert_eq!(show("reverse 100b"), "001b");
+    assert_eq!(show("reverse 1 2.5 3f"), "3 2.5 1");
+    assert_eq!(show("reverse `a`b`c"), "`c`b`a");
     assert_eq!(show("reverse \"abc\""), "\"cba\"");
     assert_eq!(show("reverse 5"), "5");
     assert_eq!(show("reverse 0#0"), "`long$()");

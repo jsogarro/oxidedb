@@ -31,6 +31,7 @@ fn distinct_keeps_first_occurrences() {
     check(&[
         ("distinct 1 2 1 3 2", "1 2 3"),
         ("distinct 1 0N 0N 2", "1 0N 2"),
+        ("distinct 10110b", "10b"),
         ("distinct `a`b`a", "`a`b"),
         (r#"distinct "abca""#, r#""abc""#),
         ("distinct 5", "'type"),
@@ -59,6 +60,8 @@ fn find_returns_first_index_or_the_count() {
         ("1 2 1?1", "0"),
         ("1 2 3?2 4", "1 3"),
         ("1 2 3?1 2 3", "0 1 2"),
+        ("101b?0b", "1"),
+        ("101b?01b", "1 0"),
         ("()?1", "0"),
         ("()?1 2", "0 0"),
     ]);
@@ -122,6 +125,8 @@ fn in_tests_each_item_of_x() {
         ("in[1;2 1]", "1b"),
         ("in[(1 2;3);(1 2;4)]", "10b"),
         ("in[1 0N;0N 2]", "01b"),
+        ("1b in 101b", "1b"),
+        ("10b in 11b", "10b"),
         ("in[2f;1 2 3]", "'type"),
         ("in[`a;1 2 3]", "'type"),
         ("in[1 2f;1 2 3]", "'type"),
@@ -137,6 +142,9 @@ fn except_drops_items_found_in_y() {
         ("except[1 2 3;5 6]", "1 2 3"),
         ("except[1 2 3;2 3]", ",1"),
         ("except[`a`b;`a]", ",`b"),
+        ("101b except 1b", ",0b"),
+        ("101b except 0b", "11b"),
+        (r#""abcb" except "b""#, r#""ac""#),
         ("except[1 2;()]", "1 2"),
         ("except[1;1]", "'type"),
         ("except[1 2 3;`a]", "'type"),
@@ -158,6 +166,8 @@ fn inter_keeps_items_of_x_found_in_y() {
         ("inter[1 2 2;2 2 2]", "2 2"),
         ("inter[1 2;2]", ",2"),
         ("inter[(1;`a);(`a;2)]", ",`a"),
+        ("101b inter 1b", "11b"),
+        (r#""abcb" inter "bc""#, r#""bcb""#),
         ("inter[1;1]", "'type"),
         ("inter[1 2;`a]", "'type"),
     ]);
@@ -199,6 +209,8 @@ fn union_is_the_distinct_join() {
         ("union[1;2 3]", "1 2 3"),
         ("union[();1 2]", "1 2"),
         ("union[1 2;()]", "1 2"),
+        ("101b union 010b", "10b"),
+        ("11b union 00b", "10b"),
     ]);
     matches(&[
         "union[();()]~()",

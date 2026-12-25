@@ -30,6 +30,9 @@ fn float(x: f64) -> Value {
 fn sym(s: &str) -> Value {
     Value::Atom(Atom::Symbol(Sym::intern(s)))
 }
+fn bv(xs: &[bool]) -> Value {
+    Value::Vector(Rc::new(Column::Bool(xs.to_vec())))
+}
 fn lv(xs: &[i64]) -> Value {
     Value::Vector(Rc::new(Column::Long(xs.to_vec())))
 }
@@ -238,6 +241,8 @@ fn remove_item_at_an_index() {
     assert_eq!(ok("1 2 3_0"), lv(&[2, 3]));
     assert_eq!(ok("1 2 3 _ 1"), lv(&[1, 3]));
     assert_eq!(ok("\"abc\"_1"), cv("ac"));
+    assert_eq!(ok("100b _ 1"), bv(&[true, false]));
+    assert_eq!(ok("`a`b`c _ 1"), sv(&["a", "c"]));
     assert_eq!(ok("(1;2)_0"), lv(&[2]));
 }
 
