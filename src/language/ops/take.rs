@@ -30,9 +30,11 @@ pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
             None => Ok(Value::List(Rc::new(vec![right.clone(); len]))),
         },
         Value::List(items) if items.is_empty() => {
+            Value::check_len_before_build(len, || false)?;
             Ok(Value::List(Rc::new(vec![Value::List(Rc::default()); len])))
         }
         Value::List(items) => {
+            Value::check_len_before_build(len, || Value::items_are_simple([right]))?;
             // the item positions are the same cycle a column of 0..len would take
             let positions = Column::Long((0..items.len() as i64).collect()).take(n)?;
             let Column::Long(pos) = positions else {
