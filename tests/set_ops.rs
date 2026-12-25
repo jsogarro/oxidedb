@@ -175,6 +175,16 @@ fn a_float_atom_against_longs_is_type_in_except_and_inter() {
     check(&[("except[1 2 3;2f]", "'type"), ("inter[1 2 3;2f]", "'type")]);
 }
 
+// Deviation: a character never meets a number in O, so looking numbers up in a character vector
+// is `'type` (`1 2 3 in "a"` is `000b` and `1 2 3 except "a"` is `1 2 3` in q 4.1).
+#[test]
+fn numbers_against_a_character_vector_are_type() {
+    check(&[
+        (r#"1 2 3 in "a""#, "'type"),
+        (r#"1 2 3 except "a""#, "'type"),
+    ]);
+}
+
 #[test]
 fn union_is_the_distinct_join() {
     check(&[
