@@ -77,7 +77,7 @@ oxidedb> 0N + 1.5
 oxidedb> 0N % 2
 0n
 ```
-`0N` is stored as the smallest 64-bit integer, so O reads the literal `-9223372036854775808` as `0N` (q rejects that literal; its long null is written `0N`). See the overflow section for what happens when a computation lands on that value. `0W` (the long infinity) is not supported: it gives `'nyi: 0W (long infinity)`.
+`0N` is stored as the smallest 64-bit integer, so O reads the literal `-9223372036854775808` as `0N` (q rejects that literal; its long null is written `0N`). See the overflow section for what happens when a computation lands on that value. The long infinities, `9223372036854775807` and `-9223372036854775807`, display as `0W` and `-0W` (alone or in a vector), but the `0W` literal itself is not supported: it gives `'nyi: 0W (long infinity)`.
 
 Float arithmetic that grows past the largest float gives an infinity, but a float *literal* that is out of range is an error:
 ```

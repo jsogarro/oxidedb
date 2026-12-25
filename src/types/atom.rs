@@ -161,6 +161,8 @@ impl fmt::Display for Atom {
         match self {
             Atom::Boolean(b) => write!(f, "{}", if *b { "1b" } else { "0b" }),
             Atom::Integer(i64::MIN) => write!(f, "0N"),
+            Atom::Integer(i64::MAX) => write!(f, "0W"),
+            Atom::Integer(i) if *i == -i64::MAX => write!(f, "-0W"),
             Atom::Integer(i) => write!(f, "{}", i),
             Atom::Float(fl) if fl.is_nan() => write!(f, "0n"),
             Atom::Float(fl) if fl.is_infinite() => {
