@@ -178,11 +178,23 @@ fn inter_keeps_items_of_x_found_in_y() {
     ]);
 }
 
-// Deviation: q 4.1 accepts a float atom against longs in `except` and `inter` (`except[1 2 3;2f]`
-// is `1 3`, `inter[1 2 3;2f]` is `,2`) though `in[2f;1 2 3]` is `'type`; O is `'type` for all.
+// Deviation: when the right operand is an atom, q 4.1 treats `in`, `except` and `inter` as
+// `x=y` (coercing numeric types and descending into nested lists: `except[1 2 3;2f]` is `1 3`,
+// `inter[1 2 3;2f]` is `,2`, `1 2 3 in 1f` is `100b`, `101b in 1` is `101b`, `2f in 2` is `1b`,
+// `1 2 3 except 1b` is `2 3`, and `(1 2;3) in 3` is `(00b;1b)`; with a vector on the right,
+// `in[2f;1 2 3]` is `'type` in q too). O treats an atom on the right like a one-item typed
+// haystack, so all of these are `'type`.
 #[test]
-fn a_float_atom_against_longs_is_type_in_except_and_inter() {
-    check(&[("except[1 2 3;2f]", "'type"), ("inter[1 2 3;2f]", "'type")]);
+fn atom_right_operand_of_other_numeric_type_or_nested_left_is_type() {
+    check(&[
+        ("except[1 2 3;2f]", "'type"),
+        ("inter[1 2 3;2f]", "'type"),
+        ("1 2 3 in 1f", "'type"),
+        ("101b in 1", "'type"),
+        ("2f in 2", "'type"),
+        ("1 2 3 except 1b", "'type"),
+        ("(1 2;3) in 3", "'type"),
+    ]);
 }
 
 // Deviation: a character never meets a number in O, so looking numbers up in a character vector
