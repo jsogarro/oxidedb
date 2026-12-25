@@ -3,19 +3,8 @@
 
 use oxidedb::Interpreter;
 
-fn ev(src: &str) -> String {
-    match Interpreter::new().eval_line(src) {
-        Ok(Some(v)) => v.to_string(),
-        Ok(None) => String::new(),
-        Err(e) => e.to_string(),
-    }
-}
-
-fn check(rows: &[(&str, &str)]) {
-    for (src, want) in rows {
-        assert_eq!(ev(src), *want, "{src}");
-    }
-}
+mod common;
+use common::{check, run};
 
 #[test]
 fn issue_table() {
@@ -65,9 +54,9 @@ fn q4m_infinities_and_nulls() {
 // (`42|0x2b`, `42|0W`, `0Wi&0W`) cannot be written; O reports the literal.
 #[test]
 fn q4m_rows_with_unsupported_literals() {
-    assert_eq!(ev("42|0x2b"), "'parse: invalid literal: 0x...");
-    assert_eq!(ev("42|0W"), "'nyi: 0W (long infinity)");
-    assert_eq!(ev("0Wi&0W"), "'parse: invalid literal: 0W...");
+    assert_eq!(run("42|0x2b"), "'parse: invalid literal: 0x...");
+    assert_eq!(run("42|0W"), "'nyi: 0W (long infinity)");
+    assert_eq!(run("0Wi&0W"), "'parse: invalid literal: 0W...");
 }
 
 // q 4.1: 0N|2.5 -> 2.5, 0N&2.5 -> 0n, 1b|2.5 -> 2.5, 1b&2.5 -> 1f, 1 0N&2.5 -> 1 0n

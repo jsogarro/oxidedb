@@ -8,19 +8,8 @@ use oxidedb::types::sym::Sym;
 use oxidedb::types::value::Value;
 use oxidedb::{Interpreter, QError};
 
-fn run(src: &str) -> String {
-    match Interpreter::new().eval_line(src) {
-        Ok(Some(v)) => v.to_string(),
-        Ok(None) => String::new(),
-        Err(e) => e.to_string(),
-    }
-}
-
-fn check(rows: &[(&str, &str)]) {
-    for (src, want) in rows {
-        assert_eq!(run(src), *want, "{src}");
-    }
-}
+mod common;
+use common::{check, run};
 
 #[test]
 fn string_of_atoms() {

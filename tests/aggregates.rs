@@ -3,19 +3,8 @@
 
 use oxidedb::{Interpreter, Value};
 
-fn run(src: &str) -> String {
-    match Interpreter::new().eval_line(src) {
-        Ok(Some(v)) => v.to_string(),
-        Ok(None) => String::new(),
-        Err(e) => e.to_string(),
-    }
-}
-
-fn check(rows: &[(&str, &str)]) {
-    for (src, want) in rows {
-        assert_eq!(run(src), *want, "{src}");
-    }
-}
+mod common;
+use common::{check, run};
 
 /// q returns an empty general list `()` for these.
 fn is_empty_list(src: &str) -> bool {

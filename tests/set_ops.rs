@@ -4,27 +4,8 @@
 
 use oxidedb::Interpreter;
 
-fn run(src: &str) -> String {
-    match Interpreter::new().eval_line(src) {
-        Ok(Some(v)) => v.to_string(),
-        Ok(None) => String::new(),
-        Err(e) => e.to_string(),
-    }
-}
-
-fn check(rows: &[(&str, &str)]) {
-    for (src, want) in rows {
-        assert_eq!(run(src), *want, "{src}");
-    }
-}
-
-/// Shape-exact comparison through `~`, for results (empty vectors, mixed lists) whose display
-/// is not what the test is about.
-fn matches(rows: &[&str]) {
-    for src in rows {
-        assert_eq!(run(src), "1b", "{src}");
-    }
-}
+mod common;
+use common::{check, matches, run};
 
 #[test]
 fn distinct_keeps_first_occurrences() {

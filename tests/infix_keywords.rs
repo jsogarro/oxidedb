@@ -2,29 +2,8 @@
 //! Every expected result is a row of the verification comment on issue #118 or was run in
 //! q 4.1 (one fresh process per expression); where O differs from q on purpose the test says so.
 
-use oxidedb::Interpreter;
-
-fn run(src: &str) -> String {
-    match Interpreter::new().eval_line(src) {
-        Ok(Some(v)) => v.to_string(),
-        Ok(None) => String::new(),
-        Err(e) => e.to_string(),
-    }
-}
-
-fn check(rows: &[(&str, &str)]) {
-    for (src, want) in rows {
-        assert_eq!(run(src), *want, "{src}");
-    }
-}
-
-/// Shape-exact comparison through `~`, for results (empty vectors) whose display is not what
-/// the test is about.
-fn matches(rows: &[&str]) {
-    for src in rows {
-        assert_eq!(run(src), "1b", "{src}");
-    }
-}
+mod common;
+use common::{check, matches, run};
 
 #[test]
 fn set_keywords_are_infix() {
