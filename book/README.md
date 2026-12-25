@@ -41,6 +41,7 @@ The `book/examples` directory contains executable O files demonstrating the conc
 cargo run -- book/examples/01-atoms-and-arithmetic.o
 cargo run -- book/examples/02-variables-and-assignment.o
 cargo run -- book/examples/03-vectors-and-lists.o
+cargo run -- book/examples/04-operators-and-keywords.o
 ```
 
 Each file includes detailed comments explaining the expected output. `cargo test --test book_examples` evaluates every `// Expected output:` line and every `oxidedb>` sample in the chapters, so the book fails the build when it drifts from the interpreter.
