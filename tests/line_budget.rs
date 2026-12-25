@@ -582,22 +582,16 @@ fn binary_runs_on_its_own_stack() {
     );
 }
 
-/// A write failure on stdout (closed pipe) is a panic in `println!`; it must reach the exit
-/// status through the interpreter thread, not be swallowed.
+/// A panic on the interpreter thread must reach the caller of `on_interpreter_thread`, which
+/// is the binary's `main`, and so the exit status; the join must not swallow it. No input makes
+/// the interpreter panic on purpose, so the thread runs a closure that does.
 #[test]
-fn binary_propagates_a_panic_from_the_interpreter_thread() {
-    let mut child = Command::new(BIN)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    drop(child.stdout.take());
-    let mut stdin = child.stdin.take().unwrap();
-    let _ = write!(stdin, "1+1\nexit\n");
-    drop(stdin);
-    let out = wait_timeout(child, "binary");
-    assert_eq!(out.status.code(), Some(101), "{:?}", out.status);
+fn a_panic_on_the_interpreter_thread_propagates() {
+    let caught = std::panic::catch_unwind(|| {
+        oxidedb::repl::on_interpreter_thread(|| -> () { panic!("interpreter marker") })
+    });
+    let payload = caught.expect_err("the panic was swallowed");
+    assert_eq!(payload.downcast_ref::<&str>(), Some(&"interpreter marker"));
 }
 
 /// Nesting built up one level per line is invisible to the per-line budget: it is capped by

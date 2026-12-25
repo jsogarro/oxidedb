@@ -3,8 +3,37 @@ use crate::language::interpreter::Interpreter;
 use crate::types::value::Value;
 use anyhow::{Context, Result};
 use rustyline::{error::ReadlineError, DefaultEditor};
-use std::io::IsTerminal;
-use std::{ffi::OsString, fs, path::PathBuf};
+use std::io::{self, IsTerminal, Write};
+use std::{ffi::OsString, fmt, fs, path::PathBuf};
+
+/// Stack for the interpreter thread. `eval` and the AST drop recurse once per node and the
+/// parser bounds the tree to 2,000 levels, which needs about 5 MB in a debug build and under 1 MB in
+/// release; 64 MB leaves over 10x headroom for raising the limits. Address space is reserved, not committed.
+const INTERPRETER_STACK: usize = 64 * 1024 * 1024;
+
+/// Runs `f` on the interpreter thread and returns its result. The interpreter's values are `Rc`
+/// (not `Send`), so `f` builds everything inside the thread. A panic in `f` resumes in the caller.
+pub fn on_interpreter_thread<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> io::Result<T> {
+    let worker = std::thread::Builder::new()
+        .name("interpreter".into())
+        .stack_size(INTERPRETER_STACK)
+        .spawn(f)?;
+    worker
+        .join()
+        .map_err(|panic| std::panic::resume_unwind(panic))
+}
+
+/// Prints one line to stdout. `Ok(false)` when the reader has gone away (`oxidedb x.o | head`),
+/// which ends the session quietly as it does for any filter; other write errors are real.
+pub fn say(line: impl fmt::Display) -> Result<bool> {
+    match writeln!(io::stdout().lock(), "{line}") {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(false),
+        Err(e) => Err(e).context("cannot write to stdout"),
+    }
+}
 
 /// The `\\` command ends a session (interactive or script): `\\` alone or followed by
 /// whitespace and anything (as in q). Glued text (`\\ls`) is a q system command instead.
@@ -64,14 +93,18 @@ impl Repl {
                     }
 
                     if line == "exit" || line == "quit" || is_exit_line(line) {
-                        println!("Goodbye!");
+                        say("Goodbye!")?;
                         break;
                     }
 
                     let _ = self.editor.add_history_entry(line);
 
                     match self.eval_line(line) {
-                        Ok(Some(result)) => println!("{}", result),
+                        Ok(Some(result)) => {
+                            if !say(result)? {
+                                break;
+                            }
+                        }
                         Ok(None) => {}
                         Err(e) => eprintln!("{}", e),
                     }
@@ -80,7 +113,7 @@ impl Repl {
                 Err(ReadlineError::Interrupted) => continue,
                 // Ctrl-D (Eof) and any other failure end the session.
                 Err(_) => {
-                    println!("Goodbye!");
+                    say("Goodbye!")?;
                     break;
                 }
             }
@@ -129,7 +162,9 @@ impl Repl {
                 .eval_line(line)
                 .map_err(|e| anyhow::Error::new(e).context(format!("line {}", line_num + 1)))?;
             if let Some(result) = result {
-                println!("{}", result);
+                if !say(result)? {
+                    break;
+                }
             }
         }
 
