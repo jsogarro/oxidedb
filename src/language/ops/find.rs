@@ -10,7 +10,6 @@ use crate::types::value::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
-use std::rc::Rc;
 
 /// The key a vector element is matched by: its bits, with a float as `Atom`'s `==` has it.
 fn column_keys(c: &Column) -> Box<dyn Iterator<Item = u64> + '_> {
@@ -303,21 +302,9 @@ pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> 
     }
 }
 
-/// `v` restricted to the items at `keep`, in order; a vector keeps its type even when empty.
-pub(crate) fn select(v: &Value, keep: &[usize]) -> Value {
-    match v {
-        Value::Vector(c) => Value::Vector(Rc::new(c.permute(keep))),
-        Value::List(l) => Value::from_items(keep.iter().map(|&i| l[i].clone()).collect()),
-        Value::Atom(_) => Value::from_items(vec![v.clone(); keep.len()]),
-    }
-}
-
-/// `'type` for an atom, which has no items to filter.
-pub(crate) fn reject_atom(v: &Value) -> QResult<()> {
-    match v {
-        Value::Atom(_) => Err(QError::Type),
-        _ => Ok(()),
-    }
+/// The items of `items` at `keep`, in order.
+pub(crate) fn select(items: &[Value], keep: &[usize]) -> Value {
+    Value::from_items(keep.iter().map(|&i| items[i].clone()).collect())
 }
 
 /// The first occurrence of each element across `a` then `b`, in order; `'domain` past `MAX_ELEMS`.
@@ -365,13 +352,13 @@ pub(crate) fn distinct_pair(a: &Column, b: &Column) -> Option<QResult<Column>> {
 pub(crate) fn distinct(v: &Value) -> QResult<Value> {
     match v {
         Value::Atom(_) => Err(QError::Type),
-        Value::Vector(c) => Ok(Value::Vector(Rc::new(distinct_column(c)?))),
+        Value::Vector(c) => Ok(Value::vector(distinct_column(c)?)),
         Value::List(l) => {
             let mut seen = HashSet::new();
             let keep: Vec<usize> = (0..l.len()).filter(|&i| seen.insert(&l[i])).collect();
             // release the table before `select` clones the kept items (tests/peak_memory.rs)
             drop(seen);
-            Ok(select(v, &keep))
+            Ok(select(l, &keep))
         }
     }
 }
@@ -391,7 +378,7 @@ fn find_column(c: &Column, right: &Value) -> QResult<Value> {
         || needle_keys(right),
         |side| column_hint(c, right, probe_len, side),
     );
-    Ok(Value::Vector(Rc::new(Column::Long(out))))
+    Ok(Value::vector(Column::Long(out)))
 }
 
 fn find_list(left: &Value, l: &[Value], right: &Value) -> QResult<Value> {
@@ -407,7 +394,7 @@ fn find_list(left: &Value, l: &[Value], right: &Value) -> QResult<Value> {
         || each_item(right),
         |_| 0,
     );
-    Ok(Value::Vector(Rc::new(Column::Long(out))))
+    Ok(Value::vector(Column::Long(out)))
 }
 
 /// `x?y`: the index of each item of `y` in `x`, or `count x` when absent.

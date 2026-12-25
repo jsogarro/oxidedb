@@ -191,21 +191,6 @@ impl Column {
         }
     }
 
-    /// The elements at `idx`, each in range, in that order.
-    #[must_use]
-    pub fn permute(&self, idx: &[usize]) -> Column {
-        fn pick<T: Copy>(v: &[T], idx: &[usize]) -> Vec<T> {
-            idx.iter().map(|&i| v[i]).collect()
-        }
-        match self {
-            Column::Bool(v) => Column::Bool(pick(v, idx)),
-            Column::Long(v) => Column::Long(pick(v, idx)),
-            Column::Float(v) => Column::Float(pick(v, idx)),
-            Column::Char(v) => Column::Char(pick(v, idx)),
-            Column::Sym(v) => Column::Sym(pick(v, idx)),
-        }
-    }
-
     /// The elements whose slot in `mask` equals `wanted`, in order.
     #[must_use]
     pub fn filter_mask(&self, mask: &[bool], wanted: bool) -> Column {
