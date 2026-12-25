@@ -111,3 +111,13 @@ fn a_general_list_operand_does_not_box_the_vector_operand() {
     bounded(&["x:til 3000000"], "count x in (1;`a)", N, 5);
     bounded(&["x:til 3000000"], "count (1;`a)?x", N, 30);
 }
+
+/// The kept positions are gathered as they are found: the booleans of the membership (3 MB) and
+/// the result, with no second copy of the positions.
+#[test]
+fn except_and_inter_gather_the_kept_positions_once() {
+    // the 24 MB of kept positions and the 24 MB of kept longs; the booleans are gone by then
+    bounded(&["x:til 3000000"], "count x except 5 6", "2999998", 52);
+    bounded(&["x:til 3000000"], "count x inter 5 6", "2", 5);
+    bounded(&["x:til 3000000"], "count x except (1;`a)", "2999999", 52);
+}

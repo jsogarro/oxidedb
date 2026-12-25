@@ -143,8 +143,7 @@ pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> 
 /// `v` restricted to the items at `keep`, in order; a vector keeps its type even when empty.
 pub(crate) fn select(v: &Value, keep: &[usize]) -> Value {
     if let Value::Vector(c) = v {
-        let at: Vec<i64> = keep.iter().map(|&i| long(i)).collect();
-        return Value::Vector(Rc::new(c.index(&at)));
+        return Value::Vector(Rc::new(c.permute(keep)));
     }
     let held = items(v);
     Value::from_items(keep.iter().map(|&i| held[i].clone()).collect())
