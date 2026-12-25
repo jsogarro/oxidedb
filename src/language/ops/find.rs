@@ -1,8 +1,9 @@
-//! `x?y` and the membership machinery the set keywords share. Items match through
-//! `Value: Eq`, hashed, so every lookup is O(1) instead of a scan.
+//! `x?y` and the membership machinery the set keywords share. Items match through hashing, so
+//! every lookup is O(1) instead of a scan. A typed haystack is read in place and keyed by
+//! a `u64` of its bits; only a general list boxes its items as `Value`s.
 
 use crate::error::{QError, QResult};
-use crate::types::atom::Atom;
+use crate::types::atom::{float_key, Atom};
 use crate::types::column::Column;
 use crate::types::value::Value;
 use std::collections::{HashMap, HashSet};
@@ -17,24 +18,74 @@ pub(crate) fn items(v: &Value) -> Vec<Value> {
     }
 }
 
+/// The key a vector element is matched by: its bits, with a float as `Atom`'s `==` has it.
+fn column_keys(c: &Column) -> Box<dyn Iterator<Item = u64> + '_> {
+    match c {
+        Column::Bool(v) => Box::new(v.iter().map(|&b| u64::from(b))),
+        Column::Long(v) => Box::new(v.iter().map(|&n| n as u64)),
+        Column::Float(v) => Box::new(v.iter().map(|&x| float_key(x))),
+        Column::Char(v) => Box::new(v.iter().map(|&c| u64::from(c))),
+        Column::Sym(v) => Box::new(v.iter().map(|s| u64::from(s.id()))),
+    }
+}
+
+/// The key of an atom a vector can hold.
+fn atom_key(a: &Atom) -> u64 {
+    match a {
+        Atom::Boolean(b) => u64::from(*b),
+        Atom::Integer(n) => *n as u64,
+        Atom::Float(x) => float_key(*x),
+        Atom::Character(c) => u64::from(*c),
+        Atom::Symbol(s) => u64::from(s.id()),
+        _ => unreachable!("a vector holds no other atom"),
+    }
+}
+
+/// The keys of the needles of a vector haystack: an atom, a vector or a list of atoms.
+fn needle_keys(v: &Value) -> Box<dyn Iterator<Item = u64> + '_> {
+    match v {
+        Value::Atom(a) => Box::new(std::iter::once(atom_key(a))),
+        Value::Vector(c) => column_keys(c),
+        Value::List(l) => Box::new(l.iter().filter_map(|x| match x {
+            Value::Atom(a) => Some(atom_key(a)),
+            _ => None,
+        })),
+    }
+}
+
+/// `'type` unless every item of `needles` has the atom type `t` of a typed haystack.
+fn check_needle_type(t: i8, needles: &Value) -> QResult<()> {
+    let same = match needles {
+        Value::Atom(a) => a.type_code() == t,
+        Value::Vector(c) => c.is_empty() || -c.type_code() == t,
+        Value::List(l) => l
+            .iter()
+            .all(|n| matches!(n, Value::Atom(a) if a.type_code() == t)),
+    };
+    if same {
+        Ok(())
+    } else {
+        Err(QError::Type)
+    }
+}
+
+/// The type of the atoms a typed haystack (an atom or a vector) holds; `None` for a general list.
+fn held_type(haystack: &Value) -> Option<i8> {
+    match haystack {
+        Value::Atom(a) => Some(a.type_code()),
+        Value::Vector(c) => Some(-c.type_code()),
+        Value::List(_) => None,
+    }
+}
+
 /// The items of `needles` to look up in `haystack`, after q's type rule: a typed haystack
 /// (an atom or a vector, even an empty one) only holds items of its own type, so any other needle is
 /// `'type`; a general list matches any item.
 pub(crate) fn needles(haystack: &Value, needles: &Value) -> QResult<Vec<Value>> {
-    let typed = match haystack {
-        Value::Atom(a) => Some(a.type_code()),
-        Value::Vector(c) => Some(-c.type_code()),
-        Value::List(_) => None,
-    };
-    let found = items(needles);
-    if let Some(t) = typed {
-        if !found
-            .iter()
-            .all(|n| matches!(n, Value::Atom(a) if a.type_code() == t))
-        {
-            return Err(QError::Type);
-        }
+    if let Some(t) = held_type(haystack) {
+        check_needle_type(t, needles)?;
     }
+    let found = items(needles);
     // q matches a whole vector against the items of a list of lists, otherwise item-wise;
     // O cannot tell the two apart yet
     let nested =
@@ -47,6 +98,15 @@ pub(crate) fn needles(haystack: &Value, needles: &Value) -> QResult<Vec<Value>> 
 
 /// For each needle, whether `haystack` holds it.
 pub(crate) fn membership(haystack: &Value, needle_values: &Value) -> QResult<Vec<bool>> {
+    if let Value::Vector(c) = haystack {
+        check_needle_type(-c.type_code(), needle_values)?;
+        // inserted one by one: `collect` would reserve a slot per element, not per distinct one
+        let mut set = HashSet::new();
+        for k in column_keys(c) {
+            set.insert(k);
+        }
+        return Ok(needle_keys(needle_values).map(|k| set.contains(&k)).collect());
+    }
     let found = needles(haystack, needle_values)?;
     let held = items(haystack);
     let set: HashSet<&Value> = held.iter().collect();
@@ -76,8 +136,26 @@ pub(crate) fn not_atom(v: &Value) -> QResult<()> {
     }
 }
 
+/// The first occurrence of each element, in order.
+fn distinct_column(c: &Column) -> Column {
+    fn first<T: Copy>(v: &[T], key: fn(T) -> u64) -> Vec<T> {
+        let mut seen = HashSet::new();
+        v.iter().copied().filter(|&x| seen.insert(key(x))).collect()
+    }
+    match c {
+        Column::Bool(v) => Column::Bool(first(v, u64::from)),
+        Column::Long(v) => Column::Long(first(v, |n| n as u64)),
+        Column::Float(v) => Column::Float(first(v, float_key)),
+        Column::Char(v) => Column::Char(first(v, u64::from)),
+        Column::Sym(v) => Column::Sym(first(v, |s| u64::from(s.id()))),
+    }
+}
+
 pub(crate) fn distinct(v: &Value) -> QResult<Value> {
     not_atom(v)?;
+    if let Value::Vector(c) = v {
+        return Ok(Value::Vector(Rc::new(distinct_column(c))));
+    }
     let held = items(v);
     let mut seen = HashSet::new();
     let keep: Vec<usize> = (0..held.len()).filter(|&i| seen.insert(&held[i])).collect();
@@ -88,6 +166,18 @@ pub(crate) fn distinct(v: &Value) -> QResult<Value> {
 pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
     if let Value::Atom(_) = left {
         return Err(QError::Nyi("roll".into()));
+    }
+    if let Value::Vector(c) = left {
+        check_needle_type(-c.type_code(), right)?;
+        let mut first = HashMap::new();
+        for (i, k) in column_keys(c).enumerate() {
+            first.entry(k).or_insert(i);
+        }
+        let index = |k: u64| first.get(&k).copied().map_or_else(|| long(c.len()), long);
+        return Ok(match right {
+            Value::Atom(a) => Value::Atom(Atom::Integer(index(atom_key(a)))),
+            _ => Value::Vector(Rc::new(Column::Long(needle_keys(right).map(index).collect()))),
+        });
     }
     let wanted = needles(left, right)?;
     let held = items(left);

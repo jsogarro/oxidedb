@@ -39,8 +39,8 @@ pub(crate) fn float_order(a: f64, b: f64) -> Ordering {
         .unwrap_or_else(|| b.is_nan().cmp(&a.is_nan()))
 }
 
-/// Hashes what `float_eq` equates identically: every NaN as one value, `-0f` as `0f`.
-pub(crate) fn hash_float<H: Hasher>(x: f64, state: &mut H) {
+/// The bits `float_eq` equates identically: every NaN as one value, `-0f` as `0f`.
+pub(crate) fn float_key(x: f64) -> u64 {
     let canonical = if x.is_nan() {
         f64::NAN
     } else if x == 0.0 {
@@ -48,7 +48,11 @@ pub(crate) fn hash_float<H: Hasher>(x: f64, state: &mut H) {
     } else {
         x
     };
-    canonical.to_bits().hash(state);
+    canonical.to_bits()
+}
+
+pub(crate) fn hash_float<H: Hasher>(x: f64, state: &mut H) {
+    float_key(x).hash(state);
 }
 
 /// Nulls compare equal (`0n` equals `0n`), unlike derived IEEE equality.

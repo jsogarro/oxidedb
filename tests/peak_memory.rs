@@ -1,0 +1,39 @@
+//! Vector verbs work on the column in place: the peak heap above the setup stays near the size
+//! of the inputs and results, not a boxed value per element.
+
+mod common;
+
+use common::run;
+
+const N: &str = "3000000";
+
+/// Peak above setup stays under `budget_mb`, and the line gives `expected`.
+fn bounded(setup: &[&str], last: &str, expected: &str, budget_mb: usize) {
+    let (result, peak) = run(setup, last);
+    assert_eq!(result.as_deref(), Ok(expected), "{last}");
+    assert!(
+        peak < budget_mb << 20,
+        "{last}: peak {} MB over {budget_mb} MB",
+        peak >> 20
+    );
+}
+
+fn over_repeated(last: &str, expected: &str, budget_mb: usize) {
+    let setup = format!("x:{N}#til 1000");
+    bounded(&[&setup], last, expected, budget_mb);
+}
+
+#[test]
+fn membership_does_not_box_each_element() {
+    over_repeated("count x in x", N, 10);
+}
+
+#[test]
+fn find_does_not_box_each_element() {
+    over_repeated("count x?x", N, 40);
+}
+
+#[test]
+fn distinct_does_not_box_each_element() {
+    over_repeated("count distinct x", "1000", 10);
+}

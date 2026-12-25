@@ -50,6 +50,11 @@ fn next_id(len: usize) -> u32 {
 }
 
 impl Sym {
+    /// The interned handle: equal symbols have equal handles.
+    pub(crate) fn id(self) -> u32 {
+        self.0
+    }
+
     /// The null symbol, `` ` ``.
     pub const NULL: Sym = Sym(0);
 
