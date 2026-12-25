@@ -72,8 +72,6 @@ fn generic_null() -> QError {
     QError::Nyi("generic null".into())
 }
 
-// the signature is fixed by `BuiltinDef::call`; reversing cannot fail
-#[allow(clippy::unnecessary_wraps)]
 fn reverse(args: &[Value]) -> QResult<Value> {
     fn rev<T: Copy>(v: &[T]) -> Vec<T> {
         v.iter().rev().copied().collect()

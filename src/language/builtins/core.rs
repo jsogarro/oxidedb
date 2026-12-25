@@ -62,7 +62,9 @@ fn count(args: &[Value]) -> QResult<Value> {
         Value::Vector(c) => c.len(),
         Value::List(items) => items.len(),
     };
-    Ok(Value::Atom(Atom::Integer(n as i64)))
+    Ok(Value::Atom(Atom::Integer(
+        i64::try_from(n).unwrap_or(i64::MAX),
+    )))
 }
 
 fn neg(args: &[Value]) -> QResult<Value> {
