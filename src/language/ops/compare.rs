@@ -26,7 +26,7 @@ fn holds(verb: Verb, o: Ordering) -> bool {
 }
 
 pub fn dyad(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
-    atomic(verb, left, right, flat)
+    atomic(left, right, |l, r| flat(verb, l, r))
 }
 
 fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {

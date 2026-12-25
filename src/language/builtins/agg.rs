@@ -104,11 +104,7 @@ fn extreme(v: &Value, max: bool) -> QResult<Value> {
     match v {
         Value::Atom(_) => Ok(v.clone()),
         Value::Vector(c) => column_extreme(c, max).map(Value::Atom),
-        // `Greater` stands for max and `Less` for min
-        Value::List(items) => {
-            let verb = if max { Verb::Greater } else { Verb::Less };
-            fold_items(items, |a, b| ops::atomic(verb, a, b, pick))
-        }
+        Value::List(items) => fold_items(items, |a, b| ops::atomic(a, b, |l, r| pick(max, l, r))),
     }
 }
 
@@ -145,10 +141,9 @@ fn column_extreme(c: &Column, max: bool) -> QResult<Atom> {
     })
 }
 
-/// The larger (`Greater`) or smaller (`Less`) of two operands, position by position; a null
-/// loses to any value. The leaf of the item-wise `max`/`min` over a general list.
-fn pick(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
-    let max = verb == Verb::Greater;
+/// The larger or smaller of two operands, position by position; a null loses to any value.
+/// The leaf of the item-wise `max`/`min` over a general list.
+fn pick(max: bool, left: Flat, right: Flat) -> QResult<Value> {
     let elements = |f: Flat| match f {
         Flat::Atom(a) => (vec![a.clone()], true),
         Flat::Col(c) => ((0..c.len()).map(|i| c.get(i)).collect::<Vec<_>>(), false),

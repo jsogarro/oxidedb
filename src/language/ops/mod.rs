@@ -88,38 +88,39 @@ fn elements(c: &Column) -> Vec<Value> {
 }
 
 /// General path: item against item, renormalised through `from_items`.
-fn pairwise(verb: Verb, l: &[Value], r: &[Value], leaf: Leaf) -> QResult<Value> {
+fn pairwise<F: Leaf>(l: &[Value], r: &[Value], leaf: F) -> QResult<Value> {
     if l.len() != r.len() {
         return Err(QError::Length);
     }
-    let out = l.iter().zip(r).map(|(x, y)| atomic(verb, x, y, leaf));
+    let out = l.iter().zip(r).map(|(x, y)| atomic(x, y, leaf));
     out.collect::<QResult<_>>().map(Value::from_items)
 }
 
-pub(super) type Leaf = fn(Verb, Flat, Flat) -> QResult<Value>;
+pub(super) trait Leaf: Fn(Flat, Flat) -> QResult<Value> + Copy {}
+impl<F: Fn(Flat, Flat) -> QResult<Value> + Copy> Leaf for F {}
 
 /// Extend a kernel over general lists: item-wise, recursing into nested lists.
 /// `leaf` handles every pair of atoms and vectors.
-pub(super) fn atomic(verb: Verb, left: &Value, right: &Value, leaf: Leaf) -> QResult<Value> {
+pub(super) fn atomic<F: Leaf>(left: &Value, right: &Value, leaf: F) -> QResult<Value> {
     match (left, right) {
-        (Value::Atom(a), Value::Atom(b)) => leaf(verb, Flat::Atom(a), Flat::Atom(b)),
-        (Value::Atom(a), Value::Vector(c)) => leaf(verb, Flat::Atom(a), Flat::Col(c)),
-        (Value::Vector(c), Value::Atom(b)) => leaf(verb, Flat::Col(c), Flat::Atom(b)),
+        (Value::Atom(a), Value::Atom(b)) => leaf(Flat::Atom(a), Flat::Atom(b)),
+        (Value::Atom(a), Value::Vector(c)) => leaf(Flat::Atom(a), Flat::Col(c)),
+        (Value::Vector(c), Value::Atom(b)) => leaf(Flat::Col(c), Flat::Atom(b)),
         // q checks lengths before element types
         (Value::Vector(c), Value::Vector(d)) if c.len() != d.len() => Err(QError::Length),
-        (Value::Vector(c), Value::Vector(d)) => leaf(verb, Flat::Col(c), Flat::Col(d)),
-        (Value::List(l), Value::List(r)) => pairwise(verb, l, r, leaf),
+        (Value::Vector(c), Value::Vector(d)) => leaf(Flat::Col(c), Flat::Col(d)),
+        (Value::List(l), Value::List(r)) => pairwise(l, r, leaf),
         // lengths first, so a mismatched vector is not split into atoms only to be refused
         (Value::List(l), Value::Vector(c)) if l.len() != c.len() => Err(QError::Length),
         (Value::Vector(c), Value::List(r)) if c.len() != r.len() => Err(QError::Length),
-        (Value::List(l), Value::Vector(c)) => pairwise(verb, l, &elements(c), leaf),
-        (Value::Vector(c), Value::List(r)) => pairwise(verb, &elements(c), r, leaf),
+        (Value::List(l), Value::Vector(c)) => pairwise(l, &elements(c), leaf),
+        (Value::Vector(c), Value::List(r)) => pairwise(&elements(c), r, leaf),
         (Value::List(l), Value::Atom(_)) => {
-            let out = l.iter().map(|x| atomic(verb, x, right, leaf));
+            let out = l.iter().map(|x| atomic(x, right, leaf));
             out.collect::<QResult<_>>().map(Value::from_items)
         }
         (Value::Atom(_), Value::List(r)) => {
-            let out = r.iter().map(|y| atomic(verb, left, y, leaf));
+            let out = r.iter().map(|y| atomic(left, y, leaf));
             out.collect::<QResult<_>>().map(Value::from_items)
         }
     }

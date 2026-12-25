@@ -5,7 +5,6 @@
 use super::flat::{at, kind, result_len, Item, Kind};
 use super::{atomic, Flat};
 use crate::error::{QError, QResult};
-use crate::language::ast::Verb;
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
@@ -22,12 +21,11 @@ enum Op {
 }
 
 pub fn div(left: &Value, right: &Value) -> QResult<Value> {
-    // `atomic` forwards a verb that neither leaf reads
-    atomic(Verb::Divide, left, right, |_, l, r| flat(Op::Div, l, r))
+    atomic(left, right, |l, r| flat(Op::Div, l, r))
 }
 
 pub fn modulo(left: &Value, right: &Value) -> QResult<Value> {
-    atomic(Verb::Divide, left, right, |_, l, r| flat(Op::Mod, l, r))
+    atomic(left, right, |l, r| flat(Op::Mod, l, r))
 }
 
 fn is_float(f: &Flat) -> bool {

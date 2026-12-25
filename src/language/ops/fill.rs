@@ -11,10 +11,10 @@ use crate::types::value::Value;
 use std::rc::Rc;
 
 pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
-    atomic(Verb::Fill, left, right, leaf)
+    atomic(left, right, leaf)
 }
 
-fn leaf(verb: Verb, x: Flat, y: Flat) -> QResult<Value> {
+fn leaf(x: Flat, y: Flat) -> QResult<Value> {
     match (x, y) {
         (Flat::Atom(a), Flat::Atom(b)) => fill(a, b).map(Value::Atom),
         (Flat::Atom(a), Flat::Col(c)) if c.is_empty() => Ok(empty(matches!(a, Atom::Float(_)), c)),
@@ -24,7 +24,7 @@ fn leaf(verb: Verb, x: Flat, y: Flat) -> QResult<Value> {
         }
         (Flat::Col(c), Flat::Col(d)) if d.is_empty() => Ok(empty(matches!(c, Column::Float(_)), d)),
         (Flat::Col(c), Flat::Col(d)) => vector(c, d),
-        (Flat::Col(_), Flat::Atom(_)) => Err(QError::Nyi(verb.symbol().into())),
+        (Flat::Col(_), Flat::Atom(_)) => Err(QError::Nyi(Verb::Fill.symbol().into())),
     }
 }
 
