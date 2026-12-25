@@ -32,6 +32,9 @@ fn in_(args: &[Value]) -> QResult<Value> {
 fn filter(x: &Value, y: &Value, wanted: bool) -> QResult<Value> {
     find::reject_atom(x)?;
     let hits = find::membership(y, x)?;
+    if let Value::Vector(c) = x {
+        return Ok(Value::Vector(Rc::new(c.filter_mask(&hits, wanted))));
+    }
     let mut keep = Vec::with_capacity(hits.iter().filter(|&&h| h == wanted).count());
     keep.extend((0..hits.len()).filter(|&i| hits[i] == wanted));
     drop(hits);

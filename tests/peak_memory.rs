@@ -227,3 +227,18 @@ fn few_needles_key_table_by_needles_not_haystack() {
     peak_under(&["x:til 3000000"], "(1 2 3) inter x", "1 2 3", 1);
     peak_under(&["x:til 3000000"], "count (-1 -2 -3) inter x", "0", 1);
 }
+
+/// `except` and `inter` filter a typed column directly by the membership mask (3 MB booleans +
+/// 24 MB result), without an intermediate `Vec<usize>` of kept positions (which added 24 MB).
+#[test]
+fn except_and_inter_filter_typed_column_without_positions() {
+    peak_under(&["x:til 3000000"], "count x except 5", "2999999", 32);
+    peak_under(&["x:til 3000000"], "count x except 5 6", "2999998", 32);
+    peak_under(&["x:til 3000000"], "count x except (1;`a)", "2999999", 32);
+    peak_under(
+        &["x:3000000#1"],
+        "count x inter 1",
+        N,
+        32,
+    );
+}
