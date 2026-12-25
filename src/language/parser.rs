@@ -80,6 +80,7 @@ fn verb_of(token: &Token) -> Option<Verb> {
         Token::Caret => Verb::Fill,
         Token::Question => Verb::Find,
         Token::Underscore => Verb::Drop,
+        Token::At => Verb::At,
         _ => return None,
     })
 }
@@ -361,6 +362,10 @@ impl Parser {
         if matches!(self.peek(), Token::Integer(_) | Token::Float(_)) {
             return self.numeric_run();
         }
+        if self.tokens.get(self.current..self.current + 2) == Some(&[Token::At, Token::LeftBracket])
+        {
+            return self.at_brackets();
+        }
         match self.advance() {
             Token::Boolean(b) => Ok(Expr::Lit(Value::Atom(Atom::Boolean(*b)))),
             Token::Character(c) => Ok(Expr::Lit(Value::Atom(Atom::Character(*c)))),
@@ -377,6 +382,24 @@ impl Parser {
                     .unwrap_or_else(|| QError::parse(format!("unexpected {}", token))))
             }
         }
+    }
+
+    /// After `@`, before its `[`: `@[v;i]` is `v@i`. Other argument counts are amend and
+    /// trap, which O does not have yet.
+    fn at_brackets(&mut self) -> QResult<Expr> {
+        self.current += 2;
+        self.spend()?;
+        let mut args = self.bracket_args()?;
+        if args.len() != 2 {
+            return Err(QError::Nyi("@".into()));
+        }
+        let right = Box::new(args.pop().expect("two arguments"));
+        let left = Box::new(args.pop().expect("two arguments"));
+        Ok(Expr::BinaryOp {
+            left,
+            operator: Verb::At,
+            right,
+        })
     }
 
     /// After `(`: grouping `(x)`, the empty list `()`, or the items of `(a;b;...)`.

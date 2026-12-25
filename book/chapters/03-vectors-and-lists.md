@@ -494,7 +494,7 @@ oxidedb> j
 ```
 
 ### What cannot be indexed
-The index must be a long or a boolean (or a vector of them); a float, symbol or character index is a `'type` error. An atom cannot be indexed either: `x 1` with `x:5` is a `'type` error (q treats a number applied to an argument as a file handle, which O does not imitate). A single index is all a vector takes; more is a `'rank` error (q says `'type`). Empty brackets give the vector back:
+The index must be a long or a boolean (or a vector of them); a float, symbol or character index is a `'type` error. An atom cannot be indexed either: `x 1` with `x:5` is a `'type` error (q treats a number applied to an argument as a file handle, which O does not imitate). A single index is all a vector takes; more is a `'type` error. Empty brackets give the vector back:
 ```
 oxidedb> v[1.0]
 'type
@@ -502,7 +502,7 @@ oxidedb> x:5
 oxidedb> x 1
 'type
 oxidedb> v[0;1]
-'rank
+'type
 oxidedb> v[]
 10 20 30
 ```

@@ -23,8 +23,50 @@ pub fn apply(f: &Value, args: &[Value]) -> QResult<Value> {
             }
             Ok(out)
         }
-        (Value::Vector(_), _) => Err(QError::Rank),
-        (Value::List(_), _) => Err(QError::Nyi("depth indexing".into())),
+        // q gives `'type`, not `'rank`, for an index past the depth of the data
+        (Value::Vector(_), _) => Err(QError::Type),
+        (Value::List(_), _) => {
+            // Each index spreads the result, so the product bounds it; fail before building
+            // `n * m` items.
+            let width = |i: &Value| match i {
+                Value::Atom(_) => 1,
+                Value::Vector(c) => c.len() as u64,
+                Value::List(_) => i.logical_size(),
+            };
+            let cells = args.iter().fold(1u64, |n, i| n.saturating_mul(width(i)));
+            if cells > MAX_LOGICAL_ITEMS as u64 {
+                return Err(QError::Limit(format!(
+                    "value larger than {MAX_LOGICAL_ITEMS} items"
+                )));
+            }
+            let out = at_depth(f, args)?;
+            if matches!(out, Value::List(_)) {
+                out.check_nesting(0)?;
+            }
+            Ok(out)
+        }
+    }
+}
+
+/// `f[i;j;...]`: `i` selects items of `f`, and the rest indexes each selected item in turn.
+fn at_depth(f: &Value, idx: &[Value]) -> QResult<Value> {
+    let [i, rest @ ..] = idx else {
+        return Ok(f.clone());
+    };
+    match f {
+        Value::Atom(_) => Err(QError::Type),
+        _ if rest.is_empty() => index(f, i),
+        Value::Vector(_) => Err(QError::Type),
+        Value::List(_) => match (index(f, i)?, i) {
+            (item, Value::Atom(_)) => at_depth(&item, rest),
+            (Value::List(items), _) => items
+                .iter()
+                .map(|x| at_depth(x, rest))
+                .collect::<QResult<_>>()
+                .map(Value::from_items),
+            // `i` picked atoms or a vector of them, which a further index cannot enter
+            _ => Err(QError::Type),
+        },
     }
 }
 
