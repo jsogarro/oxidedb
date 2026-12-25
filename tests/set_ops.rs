@@ -214,3 +214,80 @@ fn q4m_ch3_3_9_6_find() {
 fn q4m_ch3_3_12_2_distinct() {
     check(&[("distinct 1 2 3 2 3 4 6 4 3 5 6", "1 2 3 4 6 5")]);
 }
+
+/// One typed vector of `items` and a needle list to try on it.
+struct Agree {
+    typed: &'static str,
+    items: &'static [&'static str],
+    /// An item of another type, which keeps the same items in a general list.
+    marker: &'static str,
+    needles: &'static [&'static str],
+}
+
+/// The typed find path (keyed by bits) and the general one (keyed by `Value`) must give the same
+/// answers on the same items, including the floats `-0.0` and `0n` that `float_key` folds.
+#[test]
+fn typed_and_general_find_paths_agree() {
+    let cases = [
+        Agree {
+            typed: "0.0 -0.0 0n 1.5",
+            items: &["0.0", "-0.0", "0n", "1.5"],
+            marker: "`z",
+            needles: &["-0.0", "0n", "1.5", "2.5", "0n 1.5 -0.0 2.5", "0#0."],
+        },
+        Agree {
+            typed: "1 0N 3",
+            items: &["1", "0N", "3"],
+            marker: "`z",
+            needles: &["0N", "3", "2", "3 0N 7", "0#0"],
+        },
+        Agree {
+            typed: "`a`b`a",
+            items: &["`a", "`b", "`a"],
+            marker: "1b",
+            needles: &["`b", "`c", "`a`c", "0#`"],
+        },
+    ];
+    for c in &cases {
+        let n = c.items.len();
+        let typed = format!("({})", c.typed);
+        let general = format!("({};{})", c.items.join(";"), c.marker);
+        let marked_first = format!("({};{})", c.marker, c.items.join(";"));
+        assert_eq!(
+            run(&format!("distinct {typed}")),
+            run(&format!("-1_distinct {general}"))
+        );
+        for needle in c.needles {
+            // an absent needle is `count x`, one more for the marker
+            let same = |typed_src: String, general_src: String| {
+                let answer = run(&typed_src);
+                assert!(!answer.starts_with('\''), "{typed_src}: {answer}");
+                assert_eq!(
+                    answer,
+                    run(&general_src),
+                    "{typed_src} against {general_src}"
+                );
+            };
+            same(
+                format!("{typed}?{needle}"),
+                format!("{n}&{general}?{needle}"),
+            );
+            same(
+                format!("{needle} in {typed}"),
+                format!("{needle} in {general}"),
+            );
+            same(
+                format!("((),{needle}) except {typed}"),
+                format!("((),{needle}) except {general}"),
+            );
+            same(
+                format!("((),{needle}) inter {typed}"),
+                format!("((),{needle}) inter {general}"),
+            );
+            same(
+                format!("{typed} union {needle}"),
+                format!("1_distinct {marked_first},{needle}"),
+            );
+        }
+    }
+}

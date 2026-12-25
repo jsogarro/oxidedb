@@ -133,7 +133,10 @@ fn fill_empty_right_operand_still_checks_the_types() {
     }
     assert_eq!(ok("1.5^0#0b"), fv(&[]));
     assert_eq!(ok("1^0#0b"), lv(&[]));
-    assert_eq!(ok("`a^0#`b"), Value::Vector(Rc::new(Column::Sym(Vec::new()))));
+    assert_eq!(
+        ok("`a^0#`b"),
+        Value::Vector(Rc::new(Column::Sym(Vec::new())))
+    );
 }
 
 #[test]
