@@ -175,6 +175,31 @@ impl Column {
         }
     }
 
+    /// The elements `from..to`, copied as they lie.
+    pub fn slice(&self, from: usize, to: usize) -> Column {
+        match self {
+            Column::Bool(v) => Column::Bool(v[from..to].to_vec()),
+            Column::Long(v) => Column::Long(v[from..to].to_vec()),
+            Column::Float(v) => Column::Float(v[from..to].to_vec()),
+            Column::Char(v) => Column::Char(v[from..to].to_vec()),
+            Column::Sym(v) => Column::Sym(v[from..to].to_vec()),
+        }
+    }
+
+    /// All elements but the one at `at`, which must be in range.
+    pub fn without(&self, at: usize) -> Column {
+        fn skip<T: Copy>(v: &[T], at: usize) -> Vec<T> {
+            [&v[..at], &v[at + 1..]].concat()
+        }
+        match self {
+            Column::Bool(v) => Column::Bool(skip(v, at)),
+            Column::Long(v) => Column::Long(skip(v, at)),
+            Column::Float(v) => Column::Float(skip(v, at)),
+            Column::Char(v) => Column::Char(skip(v, at)),
+            Column::Sym(v) => Column::Sym(skip(v, at)),
+        }
+    }
+
     /// Amend: element `pos[k]` becomes `src[k]` (a one-element `src` is broadcast), so with a
     /// duplicate position the last one wins. `'type` unless `src` has this column's type, in
     /// which case nothing is changed. The caller has checked that every position is in range
@@ -209,6 +234,9 @@ impl Column {
             return Ok(self.index(&vec![-1; count]));
         }
         let start = if n < 0 { (len - count % len) % len } else { 0 };
+        if count <= len {
+            return Ok(self.slice(start, start + count));
+        }
         let idx: Vec<i64> = (0..count).map(|k| ((start + k) % len) as i64).collect();
         Ok(self.index(&idx))
     }

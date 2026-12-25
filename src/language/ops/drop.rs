@@ -28,18 +28,10 @@ fn len(v: &Value) -> QResult<usize> {
 /// The items `from..to` of a list; a general list renormalises, as every list built from items.
 fn slice(v: &Value, from: usize, to: usize) -> Value {
     match v {
-        Value::Vector(c) => Value::Vector(Rc::new(gather(c, from..to))),
+        Value::Vector(c) => Value::Vector(Rc::new(c.slice(from, to))),
         Value::List(l) => Value::from_items(l[from..to].to_vec()),
         Value::Atom(_) => unreachable!("slice of a list"),
     }
-}
-
-/// The elements at `positions`; a column is capped at `MAX_ELEMS`, so they fit an `i64`.
-fn gather(c: &Column, positions: impl Iterator<Item = usize>) -> Column {
-    let idx: Vec<i64> = positions
-        .map(|p| i64::try_from(p).unwrap_or(i64::MAX))
-        .collect();
-    c.index(&idx)
 }
 
 fn drop_count(n: i64, list: &Value) -> QResult<Value> {
@@ -62,7 +54,7 @@ fn remove_item(list: &Value, index: &Atom) -> QResult<Value> {
         return Ok(list.clone());
     };
     Ok(match list {
-        Value::Vector(c) => Value::Vector(Rc::new(gather(c, (0..len).filter(|&p| p != at)))),
+        Value::Vector(c) => Value::Vector(Rc::new(c.without(at))),
         Value::List(l) => {
             let kept = l.iter().enumerate().filter(|&(p, _)| p != at);
             Value::from_items(kept.map(|(_, item)| item.clone()).collect())

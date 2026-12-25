@@ -47,3 +47,12 @@ fn fill_does_not_box_each_element() {
 fn numeric_cast_does_not_box_each_element() {
     over_repeated("count `float$x", N, 40);
 }
+
+/// A contiguous range is copied once, with no index vector built to gather it.
+#[test]
+fn drop_remove_and_take_copy_the_range_directly() {
+    over_repeated("count 1_x", "2999999", 36);
+    over_repeated("count x _ 5", "2999999", 36);
+    over_repeated("count 2900000#x", "2900000", 36);
+    over_repeated("count -2900000#x", "2900000", 36);
+}
