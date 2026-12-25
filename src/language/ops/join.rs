@@ -5,6 +5,7 @@
 use crate::error::QResult;
 use crate::types::column::{checked_len, Column};
 use crate::types::value::Value;
+use std::borrow::Cow;
 use std::rc::Rc;
 
 fn len(v: &Value) -> usize {
@@ -24,11 +25,11 @@ fn items(v: &Value) -> Vec<Value> {
     }
 }
 
-/// An atom or vector as a column; `None` for a list or an atom without one.
-fn column(v: &Value) -> Option<Column> {
+/// An atom or vector as a column, borrowed when it is one; `None` for a list or an atom without one.
+fn column(v: &Value) -> Option<Cow<'_, Column>> {
     match v {
-        Value::Atom(a) => Column::from_atoms(std::slice::from_ref(a)),
-        Value::Vector(c) => Some((**c).clone()),
+        Value::Atom(a) => Column::from_atoms(std::slice::from_ref(a)).map(Cow::Owned),
+        Value::Vector(c) => Some(Cow::Borrowed(&**c)),
         Value::List(_) => None,
     }
 }

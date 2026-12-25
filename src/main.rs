@@ -14,7 +14,11 @@ fn run() -> Result<()> {
         // File execution mode
         let filename = &args[1];
         // Banner goes to stderr so stdout carries only results.
-        warn(format!("{} {}", "OxideDB - Executing".green().bold(), filename));
+        warn(format!(
+            "{} {}",
+            "OxideDB - Executing".green().bold(),
+            filename
+        ));
 
         let mut repl = Repl::new();
         if let Err(e) = repl.run_file(filename) {
