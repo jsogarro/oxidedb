@@ -86,6 +86,8 @@ fn cut(indexes: &Value, list: &Value) -> QResult<Value> {
     if !ascending || !in_range {
         return Err(QError::Domain);
     }
+    // every piece is a vector or a list, so the result is a list of `at.len()` items
+    Value::check_len_before_build(at.len(), || false)?;
     let ends = at.iter().skip(1).map(|&i| i as usize).chain([len]);
     let pieces = at
         .iter()

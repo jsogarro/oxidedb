@@ -7,6 +7,7 @@ use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
 use crate::types::value::{Sizer, MAX_LOGICAL_ITEMS, MAX_VALUE_DEPTH};
+use std::borrow::Cow;
 use std::rc::Rc;
 
 /// `f[args]`. No arguments gives `f` back; a vector takes one index. A general list result is
@@ -91,14 +92,27 @@ fn index(f: &Value, i: &Value) -> QResult<Value> {
             })
         }
         Value::Vector(c) => {
-            let idx: Vec<i64> = match &**c {
-                Column::Long(v) => v.clone(),
-                Column::Bool(v) => v.iter().map(|&b| i64::from(b)).collect(),
+            let idx: Cow<[i64]> = match &**c {
+                Column::Long(v) => Cow::Borrowed(v),
+                Column::Bool(v) => Cow::Owned(v.iter().map(|&b| i64::from(b)).collect()),
                 _ => return Err(QError::Type),
             };
             Ok(match f {
                 Value::Vector(c) => Value::Vector(Rc::new(c.index(&idx))),
                 _ => {
+                    if let Value::List(items) = f {
+                        // an out-of-range position gives the first item's null, an atom of its type
+                        let pick = |&k: &i64| {
+                            usize::try_from(k)
+                                .ok()
+                                .and_then(|k| items.get(k))
+                                .or(items.first())
+                        };
+                        Value::check_len_before_build(idx.len(), || {
+                            idx.iter().all(|k| matches!(pick(k), Some(Value::Atom(_))))
+                                && Value::items_are_simple(idx.iter().filter_map(pick))
+                        })?;
+                    }
                     let items = idx
                         .iter()
                         .map(|&k| index(f, &Value::Atom(Atom::Integer(k))));

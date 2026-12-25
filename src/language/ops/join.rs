@@ -39,7 +39,8 @@ fn total_len(left: &Value, right: &Value) -> QResult<usize> {
 }
 
 pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
-    total_len(left, right)?;
+    let total = total_len(left, right)?;
+    Value::check_len_before_build(total, || Value::items_are_simple([left, right]))?;
     // Nothing to normalise from: the result keeps the right type, but () has none.
     if len(left) + len(right) == 0 {
         return Ok(if matches!(right, Value::List(_)) {

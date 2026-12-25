@@ -114,6 +114,9 @@ pub(super) fn atomic(verb: Verb, left: &Value, right: &Value, leaf: Leaf) -> QRe
         (Value::Vector(c), Value::Vector(d)) if c.len() != d.len() => Err(QError::Length),
         (Value::Vector(c), Value::Vector(d)) => leaf(verb, Flat::Col(c), Flat::Col(d)),
         (Value::List(l), Value::List(r)) => pairwise(verb, l, r, leaf),
+        // lengths first, so a mismatched vector is not split into atoms only to be refused
+        (Value::List(l), Value::Vector(c)) if l.len() != c.len() => Err(QError::Length),
+        (Value::Vector(c), Value::List(r)) if c.len() != r.len() => Err(QError::Length),
         (Value::List(l), Value::Vector(c)) => pairwise(verb, l, &elements(c), leaf),
         (Value::Vector(c), Value::List(r)) => pairwise(verb, &elements(c), r, leaf),
         (Value::List(l), Value::Atom(_)) => {

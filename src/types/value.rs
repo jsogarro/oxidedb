@@ -146,6 +146,36 @@ impl Value {
         Ok(())
     }
 
+    /// The early form of the size half of [`check_nesting`](Value::check_nesting), for a verb
+    /// about to build a list of `n` items: `'limit` when `n` alone puts it past
+    /// `MAX_LOGICAL_ITEMS`, so the items are never allocated. A result that collapses to a
+    /// vector has the (larger) element cap instead; `simple` says whether it will, and is only
+    /// asked when `n` is large.
+    pub fn check_len_before_build(n: usize, simple: impl FnOnce() -> bool) -> QResult<()> {
+        // the list itself counts 1, and every item at least 1
+        if n >= MAX_LOGICAL_ITEMS && !simple() {
+            return Err(QError::Limit(format!(
+                "value larger than {MAX_LOGICAL_ITEMS} items"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Whether the items of `parts` (an atom is one item; a vector or list contributes its
+    /// items) are all atoms of one type, which is when [`from_items`](Value::from_items) gives
+    /// a vector. Nothing is allocated.
+    pub fn items_are_simple<'a>(parts: impl IntoIterator<Item = &'a Value>) -> bool {
+        let mut kind = None;
+        let mut same = |t: i8| *kind.get_or_insert(t) == t;
+        parts.into_iter().all(|p| match p {
+            Value::Atom(a) => same(a.type_code()),
+            Value::Vector(c) => c.is_empty() || same(-c.type_code()),
+            Value::List(l) => l
+                .iter()
+                .all(|x| matches!(x, Value::Atom(a) if same(a.type_code()))),
+        })
+    }
+
     /// [`from_items`](Value::from_items) under the [`check_nesting`](Value::check_nesting) guard:
     /// how every list built from evaluated items (literals, `enlist`) is made.
     pub fn list_checked(items: Vec<Value>) -> QResult<Value> {
