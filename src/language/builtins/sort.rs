@@ -68,12 +68,25 @@ fn column_positions(c: &Column, descending: bool) -> Vec<i64> {
     }
 }
 
+/// Whether two items match in type and, for nested general lists, length and item types at every
+/// depth.
+fn alike(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::List(xs), Value::List(ys)) => {
+            Rc::ptr_eq(xs, ys)
+                || (xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| alike(x, y)))
+        }
+        _ => a.type_code() == b.type_code(),
+    }
+}
+
 /// The positions that sort a general list, stable.
 fn list_permutation(items: &[Value], descending: bool) -> QResult<Vec<usize>> {
     // q 4.1 sorts or refuses a mixed list inconsistently, so O refuses it outright
-    let kind = items.first().map(Value::type_code);
-    if items.iter().any(|x| Some(x.type_code()) != kind) {
-        return Err(QError::Nyi("sort of a mixed list".into()));
+    if let Some((first, rest)) = items.split_first() {
+        if rest.iter().any(|x| !alike(first, x)) {
+            return Err(QError::Nyi("sort of a mixed list".into()));
+        }
     }
     let mut idx: Vec<usize> = (0..items.len()).collect();
     if descending {

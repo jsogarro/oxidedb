@@ -164,6 +164,7 @@ fn a_general_list_of_one_type_sorts_by_the_total_order() {
 #[test]
 fn a_general_list_of_general_lists_sorts_item_by_item() {
     // q 4.1 sorts these too
+    assert_eq!(run("asc ((1;`a);(0;`b))"), "0 `b\n1 `a");
     assert_eq!(run("iasc ((1;`a);(0;`b))"), "1 0");
     assert_eq!(run("iasc ((1;`a);(1;`b);(0;`c))"), "2 0 1");
 }
@@ -172,7 +173,8 @@ fn a_general_list_of_general_lists_sorts_item_by_item() {
 fn a_mixed_general_list_is_nyi() {
     // Deliberate deviation: q 4.1 is inconsistent here (`asc (1;`a)` returns the list unchanged,
     // `asc (`a;1)` is 'type, `iasc (1;`a)` is `0 1`), and it orders a list of a long vector and a
-    // symbol vector by type. O refuses every list whose items differ in type or shape.
+    // symbol vector by type. O refuses every list whose items differ in type or shape, at every
+    // depth of nested general lists.
     for src in [
         "asc (1;`a)",
         "asc (`a;1)",
@@ -186,6 +188,16 @@ fn a_mixed_general_list_is_nyi() {
         "asc (1 2;3)",
         "asc (1 2 3;4)",
         "asc (1 2;(1;`a))",
+        "asc ((1;2f);(99f;2))",
+        "desc ((1;2f);(99f;2))",
+        "iasc ((1;2f);(99f;2))",
+        "idesc ((1;2f);(99f;2))",
+        "asc ((1;`a);(`b;1))",
+        "desc ((1;`a);(`b;1))",
+        "iasc ((1;`a);(`b;1))",
+        "idesc ((1;`a);(`b;1))",
+        "asc ((1 2;`a);(3;`a))",
+        "asc ((1;`a);(0;`b;2))",
     ] {
         assert_eq!(run(src), "'nyi: sort of a mixed list", "{src}");
     }
