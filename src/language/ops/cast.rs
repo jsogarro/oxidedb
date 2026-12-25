@@ -116,19 +116,21 @@ fn text(v: &Value) -> Option<String> {
     }
 }
 
-/// A string gives a symbol; a list of strings gives a symbol vector.
+/// A string gives a symbol; a (possibly nested) general list of strings recurses and collapses
+/// flat symbol items into a symbol vector (`()` gives `` `symbol$() ``).
 fn symbol_from_string(v: &Value) -> QResult<Value> {
     if let Some(s) = text(v) {
         return Ok(Value::Atom(Atom::Symbol(Sym::intern(&s))));
     }
-    let Value::List(items) = v else {
-        return Err(QError::Type);
-    };
-    let syms = items
-        .iter()
-        .map(|x| text(x).map(|s| Sym::intern(&s)).ok_or(QError::Type))
-        .collect::<QResult<Vec<_>>>()?;
-    Ok(Value::Vector(Rc::new(Column::Sym(syms))))
+    match v {
+        Value::List(items) if items.is_empty() => Ok(Value::Vector(Rc::new(Column::Sym(Vec::new())))),
+        Value::List(items) => items
+            .iter()
+            .map(symbol_from_string)
+            .collect::<QResult<_>>()
+            .map(Value::from_items),
+        _ => Err(QError::Type),
+    }
 }
 
 /// `string x`: an atom gives its text as a char vector (capped at `MAX_ELEMS`), a vector or
