@@ -188,6 +188,41 @@ fn depth_index_result_holding_shared_big_lists_is_a_limit() {
 }
 
 #[test]
+fn non_empty_general_list_index_before_last_position_is_type() {
+    for src in [
+        "(1 2;3 4)[(0 1;1 0);0]",
+        "(1 2;3 4)[enlist 0 1;0]",
+        "(1 2;3 4)[(0 1;1 0);0 1]",
+        "(1 2;3 4)[(0 1;enlist 0);0]",
+        "(1 2;3 4)[(0;1b);0]",
+        "((1 2;3 4);(5 6;7 8))[(0 1;1 0);0]",
+        "((1 2;3 4);(5 6;7 8))[(0 1;1 0);0;0]",
+        "((1 2;3 4);(5 6;7 8))[0;(0 1;1 0);0]",
+    ] {
+        assert_eq!(err(&[src]), QError::Type, "{src}");
+    }
+    // General list at the last position, empty list at any position, collapsed vectors,
+    // and single-index reads remain valid.
+    assert_eq!(show(&["(1 2;3 4)[0;(0 1;1 0)]~(1 2;2 1)"]), "1b");
+    assert_eq!(
+        show(&["(1 2;3 4)[0 1;(0 1;1 0)]~((1 2;2 1);(3 4;4 3))"]),
+        "1b"
+    );
+    assert_eq!(
+        show(&["((1 2;3 4);(5 6;7 8))[0;0;(0 1;1 0)]~(1 2;2 1)"]),
+        "1b"
+    );
+    assert_eq!(
+        show(&["((1 2;3 4);(5 6;7 8))[0;(0 1;1 0)]"]),
+        "1 2 3 4\n3 4 1 2"
+    );
+    assert_eq!(show(&["(1 2;3 4)[();0]~()"]), "1b");
+    assert_eq!(show(&["(1 2;3 4)[0;()]~()"]), "1b");
+    assert_eq!(show(&["(1 2;3 4)[(0;1);0]"]), "1 3");
+    assert_eq!(show(&["(1 2;3 4)[(0 1;1 0)]"]), "1 2 3 4\n3 4 1 2");
+}
+
+#[test]
 fn depth_index_within_the_cap_still_works_on_wide_lists() {
     let r = big(vec![
         "m:(150000#1),150000#`a",

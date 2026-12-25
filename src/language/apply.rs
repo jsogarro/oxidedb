@@ -56,16 +56,22 @@ fn at_depth(f: &Value, idx: &[Value]) -> QResult<Value> {
         Value::Atom(_) => Err(QError::Type),
         _ if rest.is_empty() => index(f, i),
         Value::Vector(_) => Err(QError::Type),
-        Value::List(_) => match (index(f, i)?, i) {
-            (item, Value::Atom(_)) => at_depth(&item, rest),
-            (Value::List(items), _) => items
-                .iter()
-                .map(|x| at_depth(x, rest))
-                .collect::<QResult<_>>()
-                .map(Value::from_items),
-            // `i` picked atoms or a vector of them, which a further index cannot enter
-            _ => Err(QError::Type),
-        },
+        Value::List(_) => {
+            // q rejects a non-empty general list at any depth-index position except the last
+            if matches!(i, Value::List(l) if !l.is_empty()) {
+                return Err(QError::Type);
+            }
+            match (index(f, i)?, i) {
+                (item, Value::Atom(_)) => at_depth(&item, rest),
+                (Value::List(items), _) => items
+                    .iter()
+                    .map(|x| at_depth(x, rest))
+                    .collect::<QResult<_>>()
+                    .map(Value::from_items),
+                // `i` picked atoms or a vector of them, which a further index cannot enter
+                _ => Err(QError::Type),
+            }
+        }
     }
 }
 
