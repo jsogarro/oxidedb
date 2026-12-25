@@ -55,6 +55,7 @@ fn assignable(name: &str) -> QResult<()> {
 /// What sits between two operands of a chain.
 enum Join {
     Verb(Verb),
+    Keyword(String),
     Apply,
 }
 
@@ -82,6 +83,21 @@ fn verb_of(token: &Token) -> Option<Verb> {
         Token::Underscore => Verb::Drop,
         _ => return None,
     })
+}
+
+/// A dyadic keyword written between its operands (`x in y`); anywhere else it is a plain name.
+fn infix_keyword(token: &Token) -> Option<&str> {
+    match token {
+        Token::Symbol(name)
+            if matches!(
+                name.as_str(),
+                "in" | "except" | "inter" | "union" | "within" | "div" | "mod"
+            ) =>
+        {
+            Some(name)
+        }
+        _ => None,
+    }
 }
 
 fn vector(column: Column) -> Expr {
@@ -256,6 +272,10 @@ impl Parser {
                     });
                 }
                 Join::Verb(verb)
+            } else if let Some(name) = infix_keyword(self.peek()) {
+                let name = name.to_string();
+                self.advance();
+                Join::Keyword(name)
             } else if starts_noun(self.peek()) {
                 Join::Apply
             } else {
@@ -273,6 +293,10 @@ impl Parser {
                     left,
                     operator,
                     right: Box::new(right),
+                },
+                Join::Keyword(name) => Expr::Apply {
+                    func: Box::new(Expr::Symbol(name)),
+                    args: vec![*left, right],
                 },
                 Join::Apply => Expr::Apply {
                     func: left,

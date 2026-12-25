@@ -1,5 +1,6 @@
 use super::BuiltinDef;
 use crate::error::{QError, QResult};
+use crate::language::ast::Verb;
 use crate::language::ops;
 use crate::types::atom::Atom;
 use crate::types::column::{checked_len, Column};
@@ -26,6 +27,21 @@ pub const DEFS: &[BuiltinDef] = &[
         name: "enlist",
         arity: 1,
         call: enlist,
+    },
+    BuiltinDef {
+        name: "div",
+        arity: 2,
+        call: div,
+    },
+    BuiltinDef {
+        name: "mod",
+        arity: 2,
+        call: modulo,
+    },
+    BuiltinDef {
+        name: "within",
+        arity: 2,
+        call: within,
     },
 ];
 
@@ -56,4 +72,30 @@ fn neg(args: &[Value]) -> QResult<Value> {
 // an atom becomes a one-item vector, anything else a one-item general list
 fn enlist(args: &[Value]) -> QResult<Value> {
     Value::list_checked(vec![args[0].clone()])
+}
+
+fn div(args: &[Value]) -> QResult<Value> {
+    ops::div(&args[0], &args[1])
+}
+
+fn modulo(args: &[Value]) -> QResult<Value> {
+    ops::modulo(&args[0], &args[1])
+}
+
+/// The two bounds of `within`: `'length` unless exactly two, `'type` for an atom.
+fn bounds(y: &Value) -> QResult<(Value, Value)> {
+    match y {
+        Value::Atom(_) => Err(QError::Type),
+        Value::Vector(c) if c.len() == 2 => Ok((Value::Atom(c.get(0)), Value::Atom(c.get(1)))),
+        Value::List(items) if items.len() == 2 => Ok((items[0].clone(), items[1].clone())),
+        _ => Err(QError::Length),
+    }
+}
+
+/// `x within (lo;hi)`: `lo <= x` and `x <= hi`, atomic over `x`.
+fn within(args: &[Value]) -> QResult<Value> {
+    let (lo, hi) = bounds(&args[1])?;
+    let above = ops::dyad(Verb::GreaterEqual, &args[0], &lo)?;
+    let below = ops::dyad(Verb::LessEqual, &args[0], &hi)?;
+    ops::dyad(Verb::And, &above, &below)
 }
