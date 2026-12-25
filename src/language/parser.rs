@@ -105,11 +105,11 @@ pub struct Parser {
 const MAX_DEPTH: usize = 128;
 /// One budget per line, shared by every nesting level: each (sub)expression (nesting levels,
 /// unary minus and assignment values included) and each operator join spends one. The
-/// right-nested AST that evaluate and drop recurse over is therefore at most this deep,
+/// right-nested AST that eval and drop recurse over is therefore at most this deep,
 /// however the line mixes chains and nesting; assignment nesting is also capped by `MAX_DEPTH`.
 /// A flat chain may hold 1,999 operators (the line itself spends one). Measured worst case at
-/// the budget (an application chain `count count ... 1`): about 4.5 MB in a debug build, 1.4 MB in
-/// release (operator chains: 2.9 MB and 0.7 MB). Evaluate lines on a thread with at least 6 MB in
+/// the budget (an application chain `count count ... 1`): about 5.2 MB in a debug build, 0.5 MB in
+/// release (operator chains: 4.1 MB and 0.8 MB). Evaluate lines on a thread with at least 6 MB in
 /// debug builds (2 MB in release); the binary uses a dedicated 64 MB thread.
 const MAX_BUDGET: usize = 2_000;
 
@@ -250,7 +250,7 @@ impl Parser {
                 break;
             };
             joins.push(join);
-            // The AST is still a right-nested tree, which evaluate and drop recurse over.
+            // The AST is still a right-nested tree, which eval and drop recurse over.
             self.spend()?;
         }
         let mut right = operands.pop().expect("at least one operand");
@@ -310,7 +310,7 @@ impl Parser {
     fn primary(&mut self) -> QResult<Expr> {
         let mut term = self.noun()?;
         while self.match_tokens(&[Token::LeftBracket]) {
-            // Each link deepens the left-nested function spine evaluate recurses over.
+            // Each link deepens the left-nested function spine eval recurses over.
             self.spend()?;
             let args = self.bracket_args()?;
             term = Expr::Apply {
