@@ -87,13 +87,17 @@ fn elements(c: &Column) -> Vec<Value> {
     (0..c.len()).map(|i| Value::Atom(c.get(i))).collect()
 }
 
-/// General path: item against item, renormalised through `from_items`.
+/// The results of an item-wise pass, renormalised through `from_items`; the first error wins.
+fn renormalised(results: impl Iterator<Item = QResult<Value>>) -> QResult<Value> {
+    results.collect::<QResult<_>>().map(Value::from_items)
+}
+
+/// General path: item against item.
 fn pairwise<F: Leaf>(l: &[Value], r: &[Value], leaf: F) -> QResult<Value> {
     if l.len() != r.len() {
         return Err(QError::Length);
     }
-    let out = l.iter().zip(r).map(|(x, y)| atomic(x, y, leaf));
-    out.collect::<QResult<_>>().map(Value::from_items)
+    renormalised(l.iter().zip(r).map(|(x, y)| atomic(x, y, leaf)))
 }
 
 pub(super) trait Leaf: Fn(Flat, Flat) -> QResult<Value> + Copy {}
@@ -115,13 +119,7 @@ pub(super) fn atomic<F: Leaf>(left: &Value, right: &Value, leaf: F) -> QResult<V
         (Value::Vector(c), Value::List(r)) if c.len() != r.len() => Err(QError::Length),
         (Value::List(l), Value::Vector(c)) => pairwise(l, &elements(c), leaf),
         (Value::Vector(c), Value::List(r)) => pairwise(&elements(c), r, leaf),
-        (Value::List(l), Value::Atom(_)) => {
-            let out = l.iter().map(|x| atomic(x, right, leaf));
-            out.collect::<QResult<_>>().map(Value::from_items)
-        }
-        (Value::Atom(_), Value::List(r)) => {
-            let out = r.iter().map(|y| atomic(left, y, leaf));
-            out.collect::<QResult<_>>().map(Value::from_items)
-        }
+        (Value::List(l), Value::Atom(_)) => renormalised(l.iter().map(|x| atomic(x, right, leaf))),
+        (Value::Atom(_), Value::List(r)) => renormalised(r.iter().map(|y| atomic(left, y, leaf))),
     }
 }
