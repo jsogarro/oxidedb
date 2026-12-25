@@ -4,6 +4,7 @@
 mod arith;
 mod compare;
 mod join;
+mod matching;
 mod take;
 
 use crate::error::{QError, QResult};
@@ -39,6 +40,7 @@ fn dyad_unchecked(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
         | Verb::GreaterEqual => compare::dyad(verb, left, right),
         Verb::Take => take::dyad(left, right),
         Verb::Join => join::dyad(left, right),
+        Verb::Match => Ok(matching::dyad(left, right)),
         _ => Err(QError::Nyi(verb.symbol().into())),
     }
 }
