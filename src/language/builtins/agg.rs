@@ -196,12 +196,14 @@ fn pick(e: Extreme, left: Flat, right: Flat) -> QResult<Value> {
     }
 }
 
-fn pick_atom(e: Extreme, a: Item, b: Item) -> QResult<Atom> {
-    match (a, b) {
-        (Item::Long(x), Item::Long(y)) => Ok(Atom::Integer(e.long(x, y))),
-        (Item::Char(x), Item::Char(y)) => Ok(Atom::Character(e.character(x, y))),
+fn pick_atom(extreme: Extreme, left: Item, right: Item) -> QResult<Atom> {
+    match (left, right) {
+        (Item::Long(x), Item::Long(y)) => Ok(Atom::Integer(extreme.long(x, y))),
+        (Item::Char(x), Item::Char(y)) => Ok(Atom::Character(extreme.character(x, y))),
         (Item::Sym(_) | Item::Char(_), _) | (_, Item::Sym(_) | Item::Char(_)) => Err(QError::Type),
-        _ => Ok(Atom::Float(e.float(a.as_float(), b.as_float()))),
+        _ => Ok(Atom::Float(
+            extreme.float(left.as_float(), right.as_float()),
+        )),
     }
 }
 

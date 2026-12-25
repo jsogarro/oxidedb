@@ -104,7 +104,7 @@ impl Hash for Column {
 impl Column {
     /// `0 1 .. n-1`.
     pub fn range(n: usize) -> Column {
-        Column::Long((0..n as i64).collect())
+        Column::Long((0i64..).take(n).collect())
     }
 
     /// q list type code (positive).
