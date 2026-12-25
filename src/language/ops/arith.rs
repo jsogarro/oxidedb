@@ -1,7 +1,8 @@
 //! `+ - * %` over atoms, vectors and general lists, atomic as in q.
 //! Bool promotes to long; long with float is float; `%` is always float.
 
-use super::{atomic, long_to_float, Flat};
+use super::atomic;
+use super::flat::{long_to_float, Flat};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::types::atom::Atom;

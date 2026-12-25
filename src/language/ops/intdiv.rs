@@ -2,8 +2,8 @@
 //! the arithmetic verbs. `div` is a float only for a float dividend; `mod` for either operand.
 //! A zero divisor or a null operand gives the null of the result type.
 
-use super::flat::{at, collect_to, kind, result_len, Item, Kind};
-use super::{atomic, Flat};
+use super::atomic;
+use super::flat::{at, collect_to, kind, result_len, Flat, Item, Kind};
 use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
 use crate::types::column::Column;

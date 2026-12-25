@@ -1,7 +1,8 @@
 //! `x^y`: `y` with its nulls replaced by `x`, atomic like the arithmetic verbs. A long meets a
 //! float as a float; any other mix of types is `'type`. q has no vector-by-atom fill (`'nyi`).
 
-use super::{atomic, long_to_float, Flat};
+use super::atomic;
+use super::flat::{long_to_float, Flat};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::types::atom::Atom;

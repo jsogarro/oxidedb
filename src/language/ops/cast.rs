@@ -2,7 +2,7 @@
 //! left. A cast is atomic over lists. Only booleans, longs and floats convert; every other
 //! source or target is `'nyi: cast`, where q casts it.
 
-use super::long_to_float;
+use super::flat::long_to_float;
 use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
 use crate::types::column::Column;

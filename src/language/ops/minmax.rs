@@ -2,8 +2,8 @@
 //! arithmetic verbs. Numbers order as in `compare` (null lowest); the result type is
 //! the wider operand type, and bool with bool stays bool. Symbols are `'type`.
 
-use super::flat::{at, collect_to, kind, order, result_len, Item, Kind};
-use super::{atomic, Flat};
+use super::atomic;
+use super::flat::{at, collect_to, kind, order, result_len, Flat, Item, Kind};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::types::atom::Atom;

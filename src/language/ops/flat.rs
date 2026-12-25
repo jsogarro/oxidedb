@@ -1,12 +1,20 @@
 //! The operand shape the leaf kernels share: an atom or a vector (`Flat`), read element by
 //! element as an `Item`.
 
-use super::long_to_float;
 use crate::error::{QError, QResult};
 use crate::types::atom::{float_order, Atom};
 use crate::types::column::Column;
 use crate::types::sym::Sym;
 use std::cmp::Ordering;
+
+/// Long null is the i64::MIN sentinel; as a float it is NaN.
+pub(super) fn long_to_float(n: i64) -> f64 {
+    if n == i64::MIN {
+        f64::NAN
+    } else {
+        n as f64
+    }
+}
 
 /// An operand that is not a general list.
 #[derive(Clone, Copy)]
