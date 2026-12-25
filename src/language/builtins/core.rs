@@ -24,8 +24,7 @@ fn til(args: &[Value]) -> QResult<Value> {
         Value::Atom(Atom::Boolean(b)) => i64::from(*b),
         _ => return Err(QError::Type),
     };
-    checked_len(n)?;
-    Ok(Value::Vector(Rc::new(Column::Long((0..n).collect()))))
+    Ok(Value::Vector(Rc::new(Column::range(checked_len(n)?))))
 }
 
 fn count(args: &[Value]) -> QResult<Value> {

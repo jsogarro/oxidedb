@@ -102,6 +102,11 @@ impl Hash for Column {
 }
 
 impl Column {
+    /// `0 1 .. n-1`.
+    pub fn range(n: usize) -> Column {
+        Column::Long((0..n as i64).collect())
+    }
+
     /// q list type code (positive).
     pub fn type_code(&self) -> i8 {
         match self {
