@@ -101,13 +101,39 @@ fn roll_and_deal_are_not_yet_implemented() {
     check(&[("3?10", "'nyi: roll"), ("5?1 2 3", "'nyi: roll")]);
 }
 
-// Deviation: q finds a whole vector among the items of a list of lists (`(1 2;3 4)?1 2` is
-// `0`) but item-wise in other lists; O has no rule for telling them apart yet.
+// Deviation: q finds a whole vector or atom-list among the items of a list of lists
+// (`(1 2;3 4)?1 2` and `((1;2f);(3;4f))?(1;2f)` are `0`, `(1;2f) in ((1;2f);(3;4f))` is `1b`,
+// `((1;2f);(3;4f)) except (1;2f)` is `'type`) but item-wise in other lists; O has no rule for
+// telling them apart yet.
 #[test]
 fn a_vector_against_a_list_of_lists_is_nyi() {
     check(&[
         ("(1 2;3 4)?1 2", "'nyi: a vector against a list of lists"),
         ("in[1 2;(1 2;3)]", "'nyi: a vector against a list of lists"),
+        (
+            "((1;2f);(3;4f))?(1;2f)",
+            "'nyi: a vector against a list of lists",
+        ),
+        (
+            "(1;2f) in ((1;2f);(3;4f))",
+            "'nyi: a vector against a list of lists",
+        ),
+        (
+            "((1;2f);(3;4f)) except (1;2f)",
+            "'nyi: a vector against a list of lists",
+        ),
+        (
+            "(1;2f) except ((1;2f);(3;4f))",
+            "'nyi: a vector against a list of lists",
+        ),
+        (
+            "((1;2f);(3;4f)) inter (1;2f)",
+            "'nyi: a vector against a list of lists",
+        ),
+        (
+            "(1;2f) inter ((1;2f);(3;4f))",
+            "'nyi: a vector against a list of lists",
+        ),
     ]);
 }
 

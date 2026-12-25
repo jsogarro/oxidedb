@@ -96,6 +96,14 @@ fn each_item(v: &Value) -> Box<dyn Iterator<Item = Cow<'_, Value>> + '_> {
     }
 }
 
+fn is_atom_list(v: &Value) -> bool {
+    matches!(v, Value::List(l) if !l.is_empty() && l.iter().all(|i| matches!(i, Value::Atom(_))))
+}
+
+fn is_list_of_lists(v: &Value) -> bool {
+    matches!(v, Value::List(l) if !l.is_empty() && l.iter().all(|i| !matches!(i, Value::Atom(_))))
+}
+
 /// q's type rule for looking `probe` up in `haystack`: a typed haystack
 /// (an atom or a vector, even an empty one) only holds items of its own type, so any other needle is
 /// `'type`; a general list matches any item.
@@ -103,11 +111,14 @@ fn check_needles(haystack: &Value, probe: &Value) -> QResult<()> {
     if let Some(t) = held_type(haystack) {
         check_needle_type(t, probe)?;
     }
-    // q matches a whole vector against the items of a list of lists, otherwise item-wise;
-    // O cannot tell the two apart yet
+    // q matches a whole vector or atom-list against the items of a list of lists, otherwise
+    // item-wise; O cannot tell the two apart yet
     let nested =
         matches!(haystack, Value::List(l) if l.iter().any(|i| !matches!(i, Value::Atom(_))));
-    if nested && matches!(probe, Value::Vector(_)) {
+    if (nested && matches!(probe, Value::Vector(_)))
+        || (is_list_of_lists(haystack) && is_atom_list(probe))
+        || (is_atom_list(haystack) && is_list_of_lists(probe))
+    {
         return Err(QError::Nyi("a vector against a list of lists".into()));
     }
     Ok(())
