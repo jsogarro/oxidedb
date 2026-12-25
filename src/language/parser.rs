@@ -30,6 +30,12 @@ fn nyi_token(token: &Token) -> Option<QError> {
         | Token::Bang
         | Token::Dollar
         | Token::At
+        | Token::Pipe
+        | Token::Ampersand
+        | Token::Tilde
+        | Token::Caret
+        | Token::Question
+        | Token::Underscore
         | Token::LeftBrace
         | Token::RightBrace
         | Token::DoubleColon => token.to_string(),
@@ -68,6 +74,12 @@ fn verb_of(token: &Token) -> Option<Verb> {
         Token::Hash => Verb::Take,
         Token::Comma => Verb::Join,
         Token::Bang => Verb::Key,
+        Token::Pipe => Verb::Or,
+        Token::Ampersand => Verb::And,
+        Token::Tilde => Verb::Match,
+        Token::Caret => Verb::Fill,
+        Token::Question => Verb::Find,
+        Token::Underscore => Verb::Drop,
         _ => return None,
     })
 }

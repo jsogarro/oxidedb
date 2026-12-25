@@ -227,9 +227,13 @@ fn ascii_identifiers_work() {
 }
 
 #[test]
-fn leading_underscore_is_error() {
+fn leading_underscore_is_the_drop_verb() {
     for src in ["_a", "_", "_1", "x:1;_x"] {
-        assert!(lex_err(src).contains("must start with a letter"), "{src}");
+        assert_eq!(
+            Interpreter::new().eval_line(src).unwrap_err().to_string(),
+            "'nyi: _",
+            "{src}"
+        );
     }
 }
 
