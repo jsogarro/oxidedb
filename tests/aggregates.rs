@@ -1,18 +1,8 @@
 //! `sum prd min max avg`. Every expected result is a row of the verification comment on
 //! issue #110 or was run in q 4.1; where O differs from q on purpose the test says so.
 
-use oxidedb::{Interpreter, Value};
-
 mod common;
-use common::{check, run};
-
-/// q returns an empty general list `()` for these.
-fn is_empty_list(src: &str) -> bool {
-    matches!(
-        Interpreter::new().eval_line(src),
-        Ok(Some(Value::List(items))) if items.is_empty()
-    )
-}
+use common::{check, is_empty_list, run};
 
 #[test]
 fn sum_over_vectors_and_atoms() {

@@ -26,6 +26,14 @@ pub fn matches(rows: &[&str]) {
     }
 }
 
+/// Whether `src` evaluates to an empty general list `()`.
+pub fn is_empty_list(src: &str) -> bool {
+    matches!(
+        Interpreter::new().eval_line(src),
+        Ok(Some(Value::List(items))) if items.is_empty()
+    )
+}
+
 /// Evaluate lines in one session; the last result.
 pub fn session(lines: &[&str]) -> Result<Value, QError> {
     let mut i = Interpreter::new();

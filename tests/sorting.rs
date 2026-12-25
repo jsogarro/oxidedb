@@ -1,23 +1,10 @@
 //! `asc desc iasc idesc`. Every expected result is a row of the verification comment on
 //! issue #116 or was run in q 4.1; where O differs from q on purpose the test says so.
 
-use oxidedb::{Column, Interpreter, Value};
-use std::rc::Rc;
+use oxidedb::Interpreter;
 
 mod common;
-use common::{check, run};
-
-fn is_empty_list(src: &str) -> bool {
-    matches!(
-        Interpreter::new().eval_line(src),
-        Ok(Some(Value::List(items))) if items.is_empty()
-    )
-}
-
-fn is_empty_long_vector(src: &str) -> bool {
-    Interpreter::new().eval_line(src).unwrap()
-        == Some(Value::Vector(Rc::new(Column::Long(Vec::new()))))
-}
+use common::{check, is_empty_list, matches, run};
 
 #[test]
 fn asc_and_desc_sort_long_vectors() {
@@ -123,14 +110,16 @@ fn an_atom_is_a_rank_error() {
 
 #[test]
 fn empty_inputs() {
-    assert!(is_empty_long_vector("asc 0#0"));
-    assert!(is_empty_long_vector("iasc 0#0"));
-    assert!(is_empty_long_vector("idesc 0#0"));
     // q: `asc ()` and `desc ()` are `()`, `iasc ()` and `idesc ()` are an empty long vector
+    matches(&[
+        "(asc 0#0)~0#0",
+        "(iasc 0#0)~0#0",
+        "(idesc 0#0)~0#0",
+        "(iasc ())~0#0",
+        "(idesc ())~0#0",
+    ]);
     assert!(is_empty_list("asc ()"));
     assert!(is_empty_list("desc ()"));
-    assert!(is_empty_long_vector("iasc ()"));
-    assert!(is_empty_long_vector("idesc ()"));
 }
 
 #[test]
