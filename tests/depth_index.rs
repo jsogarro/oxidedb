@@ -44,6 +44,18 @@ fn at_is_dyadic_index_on_data() {
 }
 
 #[test]
+fn bracket_at_and_dollar_after_noun_or_keyword_start_a_noun() {
+    assert_eq!(show(&["count @[1 2 3;0 2]"]), "2");
+    assert_eq!(show(&["neg @[1 2 3;0]"]), "-1");
+    assert_eq!(show(&["10 20 30 @[2 1 0;0]"]), "30");
+    assert_eq!(err(&["count $[1;2;3]"]), QError::Nyi("$".into()));
+    // infix and unary forms stay intact
+    assert_eq!(show(&["1 2 3@0 2"]), "1 3");
+    assert_eq!(show(&["`long$1b"]), "1");
+    assert_eq!(show(&["-@[1 2 3;0]"]), "-1");
+}
+
+#[test]
 fn at_takes_its_whole_right_side_and_nulls_out_of_range() {
     assert_eq!(show(&["1 2 3@0+1"]), "2");
     assert_eq!(show(&["1 2 3@1 2 3"]), "2 3 0N");

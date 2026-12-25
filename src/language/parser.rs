@@ -265,7 +265,9 @@ impl Parser {
             operands.push(operand);
             // A verb joins two operands; a noun straight after a noun is application.
             // Both fold from the right, so `v 0 + 1` is `v (0 + 1)`.
-            let join = if let Some(verb) = verb_of(self.peek()) {
+            let join = if let Some(verb) =
+                verb_of(self.peek()).filter(|_| !self.starts_bracket_verb())
+            {
                 self.advance();
                 // `v[0]+:1`, `x+:1`
                 if self.check(&Token::Colon) {
@@ -285,7 +287,7 @@ impl Parser {
                 let name = name.to_string();
                 self.advance();
                 Join::Keyword(name)
-            } else if starts_noun(self.peek()) {
+            } else if starts_noun(self.peek()) || self.starts_bracket_verb() {
                 Join::Apply
             } else {
                 break;
@@ -506,6 +508,13 @@ impl Parser {
                     .collect(),
             )),
         })
+    }
+
+    /// Whether the next tokens are `@[` or `$[`, which begin a bracket-form noun rather than
+    /// an infix verb join.
+    fn starts_bracket_verb(&self) -> bool {
+        matches!(self.peek(), Token::At | Token::Dollar)
+            && matches!(self.tokens.get(self.current + 1), Some(Token::LeftBracket))
     }
 
     fn match_tokens(&mut self, types: &[Token]) -> bool {
