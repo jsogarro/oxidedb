@@ -36,9 +36,7 @@ pub fn apply(f: &Value, args: &[Value]) -> QResult<Value> {
             };
             let cells = args.iter().fold(1u64, |n, i| n.saturating_mul(width(i)));
             if cells > MAX_LOGICAL_ITEMS as u64 {
-                return Err(QError::Limit(format!(
-                    "value larger than {MAX_LOGICAL_ITEMS} items"
-                )));
+                return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
             }
             let out = at_depth(f, args)?;
             if matches!(out, Value::List(_)) {
@@ -245,9 +243,7 @@ pub fn amend(target: &mut Value, idx: &Value, val: &Value) -> QResult<()> {
                     }
                 }
                 if total > MAX_LOGICAL_ITEMS as u64 {
-                    return Err(QError::Limit(format!(
-                        "value larger than {MAX_LOGICAL_ITEMS} items"
-                    )));
+                    return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
                 }
             }
             // The statement's value reads every position back, a repeated one once per
@@ -257,9 +253,7 @@ pub fn amend(target: &mut Value, idx: &Value, val: &Value) -> QResult<()> {
                 n.saturating_add(sizer.size(item, room))
             });
             if read_back > MAX_LOGICAL_ITEMS as u64 {
-                return Err(QError::Limit(format!(
-                    "value larger than {MAX_LOGICAL_ITEMS} items"
-                )));
+                return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
             }
             let list = Rc::make_mut(items);
             for (k, &p) in pos.iter().enumerate() {

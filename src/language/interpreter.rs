@@ -101,9 +101,7 @@ impl Interpreter {
                     let v = self.eval(item)?;
                     total = total.saturating_add(v.logical_size());
                     if total > MAX_LOGICAL_ITEMS as u64 {
-                        return Err(QError::Limit(format!(
-                            "value larger than {MAX_LOGICAL_ITEMS} items"
-                        )));
+                        return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
                     }
                     vals.push(v);
                 }

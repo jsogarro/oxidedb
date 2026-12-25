@@ -139,9 +139,7 @@ impl Value {
             return Err(QError::Limit(format!("nesting deeper than {max_depth}")));
         }
         if self.logical_size() > max_items as u64 {
-            return Err(QError::Limit(format!(
-                "value larger than {max_items} items"
-            )));
+            return Err(QError::too_many_items(max_items));
         }
         Ok(())
     }
@@ -154,9 +152,7 @@ impl Value {
     pub fn check_len_before_build(n: usize, simple: impl FnOnce() -> bool) -> QResult<()> {
         // the list itself counts 1, and every item at least 1
         if n >= MAX_LOGICAL_ITEMS && !simple() {
-            return Err(QError::Limit(format!(
-                "value larger than {MAX_LOGICAL_ITEMS} items"
-            )));
+            return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
         }
         Ok(())
     }
