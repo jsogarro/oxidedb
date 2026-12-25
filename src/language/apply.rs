@@ -9,12 +9,20 @@ use crate::types::value::Value;
 use crate::types::value::{Sizer, MAX_LOGICAL_ITEMS, MAX_VALUE_DEPTH};
 use std::rc::Rc;
 
-/// `f[args]`. No arguments gives `f` back; a vector takes one index.
+/// `f[args]`. No arguments gives `f` back; a vector takes one index. A general list result is
+/// checked against the nesting and size caps: repeated positions share one item many times, and
+/// a nested index adds its depth to the result's.
 pub fn apply(f: &Value, args: &[Value]) -> QResult<Value> {
     match (f, args) {
         (Value::Atom(_), _) => Err(QError::Type),
         (_, []) => Ok(f.clone()),
-        (_, [i]) => index(f, i),
+        (_, [i]) => {
+            let out = index(f, i)?;
+            if matches!(out, Value::List(_)) {
+                out.check_nesting(0)?;
+            }
+            Ok(out)
+        }
         (Value::Vector(_), _) => Err(QError::Rank),
         (Value::List(_), _) => Err(QError::Nyi("depth indexing".into())),
     }
@@ -164,13 +172,13 @@ pub fn amend(target: &mut Value, idx: &Value, val: &Value) -> QResult<()> {
             // An atom is the smallest item (size 1), so replacing items by atoms cannot grow
             // the list, and that common case skips the walk. Sharing is memoised: linear in
             // the distinct lists, never in the paths.
+            let mut sizer = Sizer::default();
+            let room = MAX_VALUE_DEPTH;
+            let mut last = std::collections::HashMap::new();
+            for (k, &p) in pos.iter().enumerate() {
+                last.insert(p, if new.len() == 1 { 0 } else { k });
+            }
             if new.iter().any(|x| !matches!(x, Value::Atom(_))) {
-                let mut sizer = Sizer::default();
-                let room = MAX_VALUE_DEPTH;
-                let mut last = std::collections::HashMap::new();
-                for (k, &p) in pos.iter().enumerate() {
-                    last.insert(p, if new.len() == 1 { 0 } else { k });
-                }
                 let mut total = items
                     .iter()
                     .fold(1u64, |n, x| n.saturating_add(sizer.size(x, room)));
@@ -185,6 +193,17 @@ pub fn amend(target: &mut Value, idx: &Value, val: &Value) -> QResult<()> {
                         "value larger than {MAX_LOGICAL_ITEMS} items"
                     )));
                 }
+            }
+            // The statement's value reads every position back, a repeated one once per
+            // repetition, so it can pass the cap when the list does not; refuse before changing.
+            let read_back = pos.iter().fold(1u64, |n, &p| {
+                let item = last.get(&p).map_or(&items[p], |&k| &new[k]);
+                n.saturating_add(sizer.size(item, room))
+            });
+            if read_back > MAX_LOGICAL_ITEMS as u64 {
+                return Err(QError::Limit(format!(
+                    "value larger than {MAX_LOGICAL_ITEMS} items"
+                )));
             }
             let list = Rc::make_mut(items);
             for (k, &p) in pos.iter().enumerate() {
