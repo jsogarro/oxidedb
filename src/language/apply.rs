@@ -155,6 +155,45 @@ pub fn amend(target: &mut Value, idx: &Value, val: &Value) -> QResult<()> {
         Value::Vector(c) => c.len(),
         Value::List(items) => items.len(),
     };
+    // an empty general list is an empty index: nothing changes, whatever the value
+    if matches!(idx, Value::List(items) if items.is_empty()) {
+        return Ok(());
+    }
+    let (pos, scalar) = index_positions(idx, len)?;
+    match target {
+        Value::Vector(col) => {
+            let src = vector_source(val, scalar, pos.len())?;
+            // before make_mut, so a failing assignment does not copy a shared vector
+            if src.type_code() != col.type_code() {
+                return Err(QError::Type);
+            }
+            Rc::make_mut(col).assign(&pos, &src)
+        }
+        Value::List(items) => {
+            let new = list_source(val, scalar, pos.len())?;
+            // O(size of what goes in): shared lists are visited once
+            new.iter().try_for_each(|x| x.check_nesting(1))?;
+            check_list_size_after(items, &pos, &new)?;
+            let list = Rc::make_mut(items);
+            for (k, &p) in pos.iter().enumerate() {
+                list[p] = if new.len() == 1 {
+                    new[0].clone()
+                } else {
+                    new[k].clone()
+                };
+            }
+            if is_one_atom_type(list) {
+                *target = Value::from_items(std::mem::take(list));
+            }
+            Ok(())
+        }
+        Value::Atom(_) => unreachable!("atoms are rejected above"),
+    }
+}
+
+/// The positions an index names (long or boolean atoms, as an atom, a vector or a general
+/// list), each checked against `len` (`'length`); and whether the index was a single atom.
+fn index_positions(idx: &Value, len: usize) -> QResult<(Vec<usize>, bool)> {
     let (positions, scalar) = match idx {
         Value::Atom(a) => (vec![position(a)?], true),
         Value::Vector(c) => match &**c {
@@ -162,8 +201,6 @@ pub fn amend(target: &mut Value, idx: &Value, val: &Value) -> QResult<()> {
             Column::Bool(v) => (v.iter().map(|&b| i64::from(b)).collect(), false),
             _ => return Err(QError::Type),
         },
-        // an empty general list is an empty index: nothing changes, whatever the value
-        Value::List(items) if items.is_empty() => return Ok(()),
         // a general list of long and boolean atoms indexes like a vector of them
         Value::List(items) => {
             let each = items.iter().map(|x| match x {
@@ -178,106 +215,93 @@ pub fn amend(target: &mut Value, idx: &Value, val: &Value) -> QResult<()> {
         .map(|&p| usize::try_from(p).ok().filter(|&p| p < len))
         .collect::<Option<Vec<usize>>>()
         .ok_or(QError::Length)?;
-    // One item per position, or a single item broadcast.
-    let count_fits = |n: usize| n == pos.len();
-    match target {
-        Value::Vector(col) => {
-            let src = match val {
-                Value::Atom(a) => {
-                    Column::from_atoms(std::slice::from_ref(a)).ok_or(QError::Type)?
-                }
-                _ if scalar => return Err(QError::Type),
-                Value::Vector(c) if count_fits(c.len()) => (**c).clone(),
-                Value::List(items) if count_fits(items.len()) => {
-                    let atoms: Option<Vec<Atom>> = items
-                        .iter()
-                        .map(|x| match x {
-                            Value::Atom(a) => Some(a.clone()),
-                            _ => None,
-                        })
-                        .collect();
-                    atoms
-                        .as_deref()
-                        .and_then(Column::from_atoms)
-                        .ok_or(QError::Type)?
-                }
-                _ => return Err(QError::Length),
-            };
-            // before make_mut, so a failing assignment does not copy a shared vector
-            if src.type_code() != col.type_code() {
-                return Err(QError::Type);
-            }
-            Rc::make_mut(col).assign(&pos, &src)
+    Ok((pos, scalar))
+}
+
+/// What goes into a vector: an atom, or one item per position (`count`), as a column.
+fn vector_source(val: &Value, scalar: bool, count: usize) -> QResult<Column> {
+    match val {
+        Value::Atom(a) => Column::from_atoms(std::slice::from_ref(a)).ok_or(QError::Type),
+        _ if scalar => Err(QError::Type),
+        Value::Vector(c) if c.len() == count => Ok((**c).clone()),
+        Value::List(items) if items.len() == count => {
+            let atoms: Option<Vec<Atom>> = items
+                .iter()
+                .map(|x| match x {
+                    Value::Atom(a) => Some(a.clone()),
+                    _ => None,
+                })
+                .collect();
+            atoms
+                .as_deref()
+                .and_then(Column::from_atoms)
+                .ok_or(QError::Type)
         }
-        Value::List(items) => {
-            let new: Vec<Value> = match val {
-                Value::Atom(_) => vec![val.clone()],
-                _ if scalar => vec![val.clone()],
-                Value::Vector(c) if count_fits(c.len()) => {
-                    (0..c.len()).map(|k| Value::Atom(c.get(k))).collect()
-                }
-                Value::List(l) if count_fits(l.len()) => l.to_vec(),
-                _ => return Err(QError::Length),
-            };
-            // O(size of what goes in): shared lists are visited once
-            new.iter().try_for_each(|x| x.check_nesting(1))?;
-            // The list's size after the change: what it holds now, minus the items replaced
-            // (the last value written to a position wins), plus the items that replace them.
-            // An atom is the smallest item (size 1), so replacing items by atoms cannot grow
-            // the list, and that common case skips the walk. Sharing is memoised: linear in
-            // the distinct lists, never in the paths.
-            let mut sizer = Sizer::default();
-            let room = MAX_VALUE_DEPTH;
-            let mut last = std::collections::HashMap::new();
-            for (k, &p) in pos.iter().enumerate() {
-                last.insert(p, if new.len() == 1 { 0 } else { k });
-            }
-            if new.iter().any(|x| !matches!(x, Value::Atom(_))) {
-                let mut total = items
-                    .iter()
-                    .fold(1u64, |n, x| n.saturating_add(sizer.size(x, room)));
-                if total != u64::MAX {
-                    for (&p, &k) in &last {
-                        total -= sizer.size(&items[p], room);
-                        total = total.saturating_add(sizer.size(&new[k], room));
-                    }
-                }
-                if total > MAX_LOGICAL_ITEMS as u64 {
-                    return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
-                }
-            }
-            // The statement's value reads every position back, a repeated one once per
-            // repetition, so it can pass the cap when the list does not; refuse before changing.
-            let read_back = pos.iter().fold(1u64, |n, &p| {
-                let item = last.get(&p).map_or(&items[p], |&k| &new[k]);
-                n.saturating_add(sizer.size(item, room))
-            });
-            if read_back > MAX_LOGICAL_ITEMS as u64 {
-                return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
-            }
-            let list = Rc::make_mut(items);
-            for (k, &p) in pos.iter().enumerate() {
-                list[p] = if new.len() == 1 {
-                    new[0].clone()
-                } else {
-                    new[k].clone()
-                };
-            }
-            // Collapse only when every item is an atom of one type; stop at the first that is not.
-            let first = list.first().map(|x| match x {
-                Value::Atom(a) => Some(std::mem::discriminant(a)),
-                _ => None,
-            });
-            if let Some(Some(kind)) = first {
-                let uniform = list
-                    .iter()
-                    .all(|x| matches!(x, Value::Atom(a) if std::mem::discriminant(a) == kind));
-                if uniform {
-                    *target = Value::from_items(std::mem::take(list));
-                }
-            }
-            Ok(())
-        }
-        Value::Atom(_) => unreachable!("atoms are rejected above"),
+        _ => Err(QError::Length),
     }
+}
+
+/// What goes into a general list: one item per position (`count`), or a single item
+/// broadcast.
+fn list_source(val: &Value, scalar: bool, count: usize) -> QResult<Vec<Value>> {
+    match val {
+        Value::Atom(_) => Ok(vec![val.clone()]),
+        _ if scalar => Ok(vec![val.clone()]),
+        Value::Vector(c) if c.len() == count => {
+            Ok((0..c.len()).map(|k| Value::Atom(c.get(k))).collect())
+        }
+        Value::List(l) if l.len() == count => Ok(l.to_vec()),
+        _ => Err(QError::Length),
+    }
+}
+
+/// `'limit` unless the list stays within `MAX_LOGICAL_ITEMS` after `new` replaces the items at
+/// `pos`, and unless the statement's value (every position read back) does too.
+fn check_list_size_after(items: &[Value], pos: &[usize], new: &[Value]) -> QResult<()> {
+    // The list's size after the change: what it holds now, minus the items replaced
+    // (the last value written to a position wins), plus the items that replace them.
+    // An atom is the smallest item (size 1), so replacing items by atoms cannot grow
+    // the list, and that common case skips the walk. Sharing is memoised: linear in
+    // the distinct lists, never in the paths.
+    let mut sizer = Sizer::default();
+    let room = MAX_VALUE_DEPTH;
+    let mut last = std::collections::HashMap::new();
+    for (k, &p) in pos.iter().enumerate() {
+        last.insert(p, if new.len() == 1 { 0 } else { k });
+    }
+    if new.iter().any(|x| !matches!(x, Value::Atom(_))) {
+        let mut total = items
+            .iter()
+            .fold(1u64, |n, x| n.saturating_add(sizer.size(x, room)));
+        if total != u64::MAX {
+            for (&p, &k) in &last {
+                total -= sizer.size(&items[p], room);
+                total = total.saturating_add(sizer.size(&new[k], room));
+            }
+        }
+        if total > MAX_LOGICAL_ITEMS as u64 {
+            return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+        }
+    }
+    // The statement's value reads every position back, a repeated one once per
+    // repetition, so it can pass the cap when the list does not; refuse before changing.
+    let read_back = pos.iter().fold(1u64, |n, &p| {
+        let item = last.get(&p).map_or(&items[p], |&k| &new[k]);
+        n.saturating_add(sizer.size(item, room))
+    });
+    if read_back > MAX_LOGICAL_ITEMS as u64 {
+        return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+    }
+    Ok(())
+}
+
+/// Whether every item is an atom of one type, which is when a list collapses to a vector.
+fn is_one_atom_type(items: &[Value]) -> bool {
+    let Some(Value::Atom(first)) = items.first() else {
+        return false;
+    };
+    let kind = std::mem::discriminant(first);
+    items
+        .iter()
+        .all(|x| matches!(x, Value::Atom(a) if std::mem::discriminant(a) == kind))
 }
