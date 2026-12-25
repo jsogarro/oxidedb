@@ -1,8 +1,12 @@
-//! `x div y` (floor division) and `x mod y` (floor modulus, the sign of the divisor), atomic like
-//! the arithmetic verbs. `div` is a float only for a float dividend; `mod` for either operand.
-//! A zero divisor or a null operand gives the null of the result type.
+//! `x div y` (floor division) and `x mod y` (remainder `x - y * (x div y)`), atomic like the
+//! arithmetic verbs. For a long or boolean dividend with a float divisor, `y` is first rounded to
+//! a long as `` `long$y `` does before long floor division (`0N` when the rounded divisor is 0 or
+//! null); for a float dividend `div` is `floor(x % y)`. `div` is a float only for a float
+//! dividend; `mod` for either operand. A zero divisor or a null operand gives the null of the
+//! result type.
 
 use super::atomic;
+use super::cast::round_to_long;
 use super::flat::{at, collect_to, kind, result_len, Flat, Item, Kind};
 use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
@@ -43,8 +47,8 @@ fn flat(op: Op, left: Flat, right: Flat) -> QResult<Value> {
     let item = |i| -> QResult<Item> {
         let (x, y) = (at(&left, i)?, at(&right, i)?);
         match op {
-            Op::Div => floor_div(x, y, float_out),
-            Op::Mod => floor_mod(x, y, float_out),
+            Op::Div => floor_div(x, y),
+            Op::Mod => floor_mod(x, y),
         }
     };
     let Some(n) = result_len(&left, &right)? else {
@@ -66,14 +70,6 @@ fn atom(it: Item) -> Atom {
     }
 }
 
-fn null(float_out: bool) -> Item {
-    if float_out {
-        Item::Float(f64::NAN)
-    } else {
-        Item::Long(LONG_NULL)
-    }
-}
-
 /// The floor of `x / y` for non-null operands and `y != 0`; a quotient that is not a long is
 /// `'overflow` (q returns a null).
 fn floor_quotient(x: f64, y: f64) -> QResult<f64> {
@@ -84,36 +80,48 @@ fn floor_quotient(x: f64, y: f64) -> QResult<f64> {
     Ok(q)
 }
 
-fn undefined(x: Item, y: Item) -> bool {
-    if let (Item::Long(a), Item::Long(b)) = (x, y) {
-        return a == LONG_NULL || b == LONG_NULL || b == 0;
-    }
-    let (a, b) = (x.as_float(), y.as_float());
-    a.is_nan() || b.is_nan() || b == 0.0
+fn long_div(a: i64, b: i64) -> i64 {
+    let q = a / b;
+    let below = a % b != 0 && (a < 0) != (b < 0);
+    q - i64::from(below)
 }
 
-fn floor_div(x: Item, y: Item, float_out: bool) -> QResult<Item> {
-    if undefined(x, y) {
-        return Ok(null(float_out));
+fn floor_div(x: Item, y: Item) -> QResult<Item> {
+    match (x, y) {
+        (Item::Long(a), Item::Long(b)) => {
+            if a == LONG_NULL || b == LONG_NULL || b == 0 {
+                return Ok(Item::Long(LONG_NULL));
+            }
+            Ok(Item::Long(long_div(a, b)))
+        }
+        (Item::Long(a), Item::Float(b)) => {
+            if a == LONG_NULL || b.is_nan() || b == 0.0 {
+                return Ok(Item::Long(LONG_NULL));
+            }
+            let d = round_to_long(b);
+            if d == 0 {
+                // Keep the named `'overflow` deviation for a quotient out of long range.
+                floor_quotient(a as f64, b)?;
+                return Ok(Item::Long(LONG_NULL));
+            }
+            Ok(Item::Long(long_div(a, d)))
+        }
+        (Item::Float(a), _) => {
+            let b = y.as_float();
+            if a.is_nan() || b.is_nan() || b == 0.0 {
+                return Ok(Item::Float(f64::NAN));
+            }
+            floor_quotient(a, b).map(Item::Float)
+        }
+        _ => unreachable!("only numbers are divided"),
     }
-    if let (Item::Long(a), Item::Long(b)) = (x, y) {
-        let q = a / b;
-        let below = a % b != 0 && (a < 0) != (b < 0);
-        return Ok(Item::Long(q - i64::from(below)));
-    }
-    let q = floor_quotient(x.as_float(), y.as_float())?;
-    Ok(if float_out {
-        Item::Float(q)
-    } else {
-        Item::Long(q as i64)
-    })
 }
 
-fn floor_mod(x: Item, y: Item, float_out: bool) -> QResult<Item> {
-    if undefined(x, y) {
-        return Ok(null(float_out));
-    }
+fn floor_mod(x: Item, y: Item) -> QResult<Item> {
     if let (Item::Long(a), Item::Long(b)) = (x, y) {
+        if a == LONG_NULL || b == LONG_NULL || b == 0 {
+            return Ok(Item::Long(LONG_NULL));
+        }
         let rem = a % b;
         return Ok(Item::Long(if rem != 0 && (rem < 0) != (b < 0) {
             rem + b
@@ -121,13 +129,9 @@ fn floor_mod(x: Item, y: Item, float_out: bool) -> QResult<Item> {
             rem
         }));
     }
-    let divisor = y.as_float();
-    floor_quotient(x.as_float(), divisor)?;
-    let rem = x.as_float() % divisor;
-    let shift = rem != 0.0 && (rem < 0.0) != (divisor < 0.0);
-    // nothing of a finite dividend fits below an infinite divisor on its own side
-    if divisor.is_infinite() && !shift {
+    let q = floor_div(x, y)?.as_float();
+    if q.is_nan() {
         return Ok(Item::Float(f64::NAN));
     }
-    Ok(Item::Float(if shift { rem + divisor } else { rem }))
+    Ok(Item::Float(x.as_float() - y.as_float() * q))
 }

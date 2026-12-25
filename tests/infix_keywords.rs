@@ -254,6 +254,62 @@ fn a_quotient_beyond_the_long_range_is_overflow() {
         ("1 div 1e-30", "'overflow"),
         ("1e30 div 7", "'overflow"),
         ("1e30 mod 7", "'overflow"),
+        ("1e300 mod 3", "'overflow"),
+        ("0w mod 2", "'overflow"),
+    ]);
+}
+
+#[test]
+fn div_and_mod_with_float_divisor_follow_q_4_1() {
+    // Long/bool dividend with float divisor rounds the divisor as `long$` before long floor div,
+    // and `x mod y` is `x - y * (x div y)` in IEEE float arithmetic when either side is a float.
+    check(&[
+        ("1 div 0.5", "1"),
+        ("1 div 0.1", "0N"),
+        ("0 div 0.4", "0N"),
+        ("5 div 0.6", "5"),
+        ("3 div -2.5", "-1"),
+        ("7 div -0w", "-1"),
+        ("-7 div 0w", "-1"),
+        ("7 div 0w", "0"),
+        ("1 div 1.5", "0"),
+        ("1 div 2.5", "0"),
+        ("3 div 2.5", "1"),
+        ("1f div 0.1", "10f"),
+        ("2f div 0w", "0f"),
+        ("2 mod 0.5", "1f"),
+        ("1 mod 0.5", "0.5"),
+        ("1 mod 0.25", "0n"),
+        ("1 mod 0.1", "0n"),
+        ("3 mod 0.1", "0n"),
+        ("1 mod 0.2", "0n"),
+        ("10 mod 2.5", "2.5"),
+        ("7 mod 3.5", "3.5"),
+        ("3 mod 0.75", "0.75"),
+        ("1 2 3 mod 0.5", "0.5 1 1.5"),
+        ("101b mod 0.5", "0.5 0 0.5"),
+        ("1f mod 0.1", "0f"),
+        ("3f mod 0.1", "0f"),
+        ("1e15 mod 0.1", "0f"),
+        ("-2f mod 0w", "0n"),
+        ("2f mod 0w", "0n"),
+        ("2 mod 0w", "0n"),
+        ("-2 mod 0w", "0w"),
+        ("7 mod -2.5", "-0.5"),
+        ("4 mod 2f", "0f"),
+        ("1 mod 1f", "0f"),
+        ("0.3 mod 0.1", "0.1"),
+        ("0.7 mod 0.1", "0.1"),
+        ("0.6 mod 0.2", "0.2"),
+        ("5.5 mod 2", "1.5"),
+        ("-1f mod 0.3", "0.2"),
+        ("1f mod 0.3", "0.1"),
+        ("2f mod 0.5", "0f"),
+        ("3.5 mod 0", "0n"),
+        ("0n mod 2", "0n"),
+        ("2 mod 0n", "0n"),
+        // q 4.1 gives `1i`; O has no int type
+        ("1b div 0.5", "1"),
     ]);
 }
 

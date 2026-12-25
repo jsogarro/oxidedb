@@ -96,7 +96,7 @@ fn convert(target: Target, a: &Atom) -> QResult<Atom> {
 }
 
 /// Half away from zero; `0n` is `0N`, and a float past the long range saturates at `0W` / `-0W`.
-fn round_to_long(x: f64) -> i64 {
+pub(super) fn round_to_long(x: f64) -> i64 {
     if x.is_nan() {
         i64::MIN
     } else {
