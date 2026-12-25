@@ -356,6 +356,7 @@ pub(crate) fn distinct(v: &Value) -> QResult<Value> {
         Value::List(l) => {
             let mut seen = HashSet::new();
             let keep: Vec<usize> = (0..l.len()).filter(|&i| seen.insert(&l[i])).collect();
+            // release the table before `select` clones the kept items (tests/peak_memory.rs)
             drop(seen);
             Ok(select(v, &keep))
         }
