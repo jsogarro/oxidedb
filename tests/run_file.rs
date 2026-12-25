@@ -1,6 +1,5 @@
 use oxidedb::language::interpreter::Interpreter;
-use oxidedb::repl::{ReadlineOutcome, Repl};
-use rustyline::error::ReadlineError;
+use oxidedb::repl::Repl;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
@@ -223,20 +222,4 @@ fn piped_stdin_real_read_error_stays_fatal() {
             "unexpected error: {err:#}"
         );
     }
-}
-
-#[test]
-fn interactive_readline_error_outcome_distinguishes_eof_from_real_errors() {
-    assert_eq!(
-        Repl::readline_outcome(&ReadlineError::Interrupted),
-        ReadlineOutcome::Continue
-    );
-    assert_eq!(
-        Repl::readline_outcome(&ReadlineError::Eof),
-        ReadlineOutcome::Exit
-    );
-    assert_eq!(
-        Repl::readline_outcome(&ReadlineError::Io(std::io::Error::other("read failed"))),
-        ReadlineOutcome::Fail
-    );
 }

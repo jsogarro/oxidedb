@@ -55,10 +55,19 @@ fn is_exit_line(line: &str) -> bool {
 
 /// How the interactive loop responds to a `readline` error.
 #[derive(Debug, PartialEq, Eq)]
-pub enum ReadlineOutcome {
+enum ReadlineOutcome {
     Continue,
     Exit,
     Fail,
+}
+
+/// Ctrl-C cancels the line, Ctrl-D ends the session cleanly, and any other error fails it.
+fn readline_outcome(err: &ReadlineError) -> ReadlineOutcome {
+    match err {
+        ReadlineError::Interrupted => ReadlineOutcome::Continue,
+        ReadlineError::Eof => ReadlineOutcome::Exit,
+        _ => ReadlineOutcome::Fail,
+    }
 }
 
 pub struct Repl {
@@ -160,16 +169,6 @@ impl Repl {
         Ok(())
     }
 
-    /// How the interactive loop handles a `readline` error: Ctrl-C cancels the line,
-    /// Ctrl-D ends the session cleanly, and any other error fails the session.
-    pub fn readline_outcome(err: &ReadlineError) -> ReadlineOutcome {
-        match err {
-            ReadlineError::Interrupted => ReadlineOutcome::Continue,
-            ReadlineError::Eof => ReadlineOutcome::Exit,
-            _ => ReadlineOutcome::Fail,
-        }
-    }
-
     pub fn run(&mut self) -> Result<()> {
         if !io::stdin().is_terminal() {
             return self.run_piped();
@@ -185,7 +184,7 @@ impl Repl {
                     Ok(false) => break Ok(()),
                     Err(e) => break Err(e),
                 },
-                Err(err) => match Self::readline_outcome(&err) {
+                Err(err) => match readline_outcome(&err) {
                     ReadlineOutcome::Continue => {}
                     ReadlineOutcome::Exit => break say("Goodbye!").map(|_| ()),
                     ReadlineOutcome::Fail => break Err(err).context("cannot read stdin"),
@@ -256,5 +255,23 @@ impl Repl {
             .eval_line(input)?
             .filter(|v| !matches!(v, Value::List(l) if l.is_empty()))
             .map(|v| v.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn readline_error_outcome_distinguishes_eof_from_real_errors() {
+        assert_eq!(
+            readline_outcome(&ReadlineError::Interrupted),
+            ReadlineOutcome::Continue
+        );
+        assert_eq!(readline_outcome(&ReadlineError::Eof), ReadlineOutcome::Exit);
+        assert_eq!(
+            readline_outcome(&ReadlineError::Io(std::io::Error::other("read failed"))),
+            ReadlineOutcome::Fail
+        );
     }
 }
