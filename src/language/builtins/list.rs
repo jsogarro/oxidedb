@@ -90,31 +90,35 @@ fn reverse(args: &[Value]) -> QResult<Value> {
 }
 
 fn where_(args: &[Value]) -> QResult<Value> {
-    let counts: Vec<i64> = match &args[0] {
+    match &args[0] {
         Value::Vector(c) => match &**c {
-            Column::Bool(v) => v.iter().map(|&b| i64::from(b)).collect(),
-            Column::Long(v) => v.clone(),
-            _ => return Err(QError::Type),
+            Column::Bool(v) => expand(v.iter().map(|&b| i64::from(b))),
+            Column::Long(v) => expand(v.iter().copied()),
+            _ => Err(QError::Type),
         },
         // `()` is the empty list, which q treats as an empty count vector
-        Value::List(items) if items.is_empty() => Vec::new(),
-        _ => return Err(QError::Type),
-    };
-    // total the counts before allocating, so a huge count fails instead of exhausting memory
+        Value::List(items) if items.is_empty() => expand(std::iter::empty()),
+        _ => Err(QError::Type),
+    }
+}
+
+/// Each index repeated by its count. The counts are validated and totalled before anything is
+/// allocated, so a huge count fails instead of exhausting memory.
+fn expand(counts: impl Iterator<Item = i64> + Clone) -> QResult<Value> {
+    // q 4.1 reports a negative count (and the long null) as 'limit
+    let repeats = counts
+        .clone()
+        .map(|n| usize::try_from(n).map_err(|_| QError::Limit("negative count".into())));
     let mut total = 0usize;
-    let mut repeats = Vec::with_capacity(counts.len());
-    for n in counts {
-        // q 4.1 reports a negative count (and the long null) as 'limit
-        let n = usize::try_from(n).map_err(|_| QError::Limit("negative count".into()))?;
-        total = total.saturating_add(n);
+    for n in repeats {
+        total = total.saturating_add(n?);
         if total > MAX_ELEMS {
             return Err(QError::Domain);
         }
-        repeats.push(n);
     }
     let mut out = Vec::with_capacity(total);
-    for (i, n) in (0i64..).zip(repeats) {
-        out.extend(std::iter::repeat_n(i, n));
+    for (i, n) in (0i64..).zip(counts) {
+        out.extend(std::iter::repeat_n(i, usize::try_from(n).unwrap_or(0)));
     }
     Ok(vector(Column::Long(out)))
 }

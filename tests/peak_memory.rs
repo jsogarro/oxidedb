@@ -56,3 +56,9 @@ fn drop_remove_and_take_copy_the_range_directly() {
     over_repeated("count 2900000#x", "2900000", 36);
     over_repeated("count -2900000#x", "2900000", 36);
 }
+
+/// The counts are validated and totalled where they lie, with no copy of them.
+#[test]
+fn where_expands_the_counts_without_copying_them() {
+    bounded(&["x:3000000#1"], "count where x", N, 36);
+}
