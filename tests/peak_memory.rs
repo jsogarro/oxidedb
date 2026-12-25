@@ -51,6 +51,11 @@ fn distinct_does_not_box_each_element() {
 }
 
 #[test]
+fn union_does_not_build_the_joined_copy() {
+    peak_over_repeated_column("count x union x", "1000", 10);
+}
+
+#[test]
 fn fill_does_not_box_each_element() {
     peak_over_repeated_column("count 0^x", N, COLUMN_MB + RESULT_HEADROOM_MB);
 }

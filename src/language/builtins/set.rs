@@ -47,5 +47,10 @@ fn inter(args: &[Value]) -> QResult<Value> {
 }
 
 fn union(args: &[Value]) -> QResult<Value> {
+    if let (Value::Vector(a), Value::Vector(b)) = (&args[0], &args[1]) {
+        if let Some(col) = find::distinct_pair(a, b) {
+            return Ok(Value::Vector(Rc::new(col?)));
+        }
+    }
     find::distinct(&ops::dyad(Verb::Join, &args[0], &args[1])?)
 }

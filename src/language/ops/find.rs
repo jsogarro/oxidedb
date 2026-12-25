@@ -5,7 +5,7 @@
 
 use crate::error::{QError, QResult};
 use crate::types::atom::{float_key, Atom};
-use crate::types::column::Column;
+use crate::types::column::{Column, MAX_ELEMS};
 use crate::types::value::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -163,28 +163,56 @@ pub(crate) fn reject_atom(v: &Value) -> QResult<()> {
     }
 }
 
+/// The first occurrence of each element across `a` then `b`, in order; `'domain` past `MAX_ELEMS`.
+fn distinct_slices<T: Copy>(a: &[T], b: &[T], key: fn(T) -> u64) -> QResult<Vec<T>> {
+    let hint = distinct_hint(a.iter().chain(b).map(|&x| key(x)), a.len().max(b.len()));
+    let mut seen = HashSet::with_capacity(hint);
+    let mut out = Vec::with_capacity(hint);
+    for &x in a.iter().chain(b) {
+        if seen.insert(key(x)) {
+            if out.len() == MAX_ELEMS {
+                return Err(QError::Domain);
+            }
+            out.push(x);
+        }
+    }
+    Ok(out)
+}
+
 /// The first occurrence of each element, in order.
-fn distinct_column(c: &Column) -> Column {
-    fn first<T: Copy>(v: &[T], key: fn(T) -> u64) -> Vec<T> {
-        let hint = distinct_hint(v.iter().map(|&x| key(x)), v.len());
-        let mut seen = HashSet::with_capacity(hint);
-        let mut out = Vec::with_capacity(hint);
-        out.extend(v.iter().copied().filter(|&x| seen.insert(key(x))));
-        out
-    }
+fn distinct_column(c: &Column) -> QResult<Column> {
     match c {
-        Column::Bool(v) => Column::Bool(first(v, u64::from)),
-        Column::Long(v) => Column::Long(first(v, |n| n as u64)),
-        Column::Float(v) => Column::Float(first(v, float_key)),
-        Column::Char(v) => Column::Char(first(v, u64::from)),
-        Column::Sym(v) => Column::Sym(first(v, |s| u64::from(s.id()))),
+        Column::Bool(v) => distinct_slices(v, &[], u64::from).map(Column::Bool),
+        Column::Long(v) => distinct_slices(v, &[], |n| n as u64).map(Column::Long),
+        Column::Float(v) => distinct_slices(v, &[], float_key).map(Column::Float),
+        Column::Char(v) => distinct_slices(v, &[], u64::from).map(Column::Char),
+        Column::Sym(v) => distinct_slices(v, &[], |s| u64::from(s.id())).map(Column::Sym),
     }
+}
+
+/// The first occurrence of each element across two same-typed columns, in order; `None` if their
+/// types differ.
+pub(crate) fn distinct_pair(a: &Column, b: &Column) -> Option<QResult<Column>> {
+    Some(match (a, b) {
+        (Column::Bool(x), Column::Bool(y)) => distinct_slices(x, y, u64::from).map(Column::Bool),
+        (Column::Long(x), Column::Long(y)) => {
+            distinct_slices(x, y, |n| n as u64).map(Column::Long)
+        }
+        (Column::Float(x), Column::Float(y)) => {
+            distinct_slices(x, y, float_key).map(Column::Float)
+        }
+        (Column::Char(x), Column::Char(y)) => distinct_slices(x, y, u64::from).map(Column::Char),
+        (Column::Sym(x), Column::Sym(y)) => {
+            distinct_slices(x, y, |s| u64::from(s.id())).map(Column::Sym)
+        }
+        _ => return None,
+    })
 }
 
 pub(crate) fn distinct(v: &Value) -> QResult<Value> {
     reject_atom(v)?;
     if let Value::Vector(c) = v {
-        return Ok(Value::Vector(Rc::new(distinct_column(c))));
+        return Ok(Value::Vector(Rc::new(distinct_column(c)?)));
     }
     let held = items(v);
     let mut seen = HashSet::new();
