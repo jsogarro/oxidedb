@@ -72,12 +72,7 @@ impl Ord for Column {
                 .find(|o| o.is_ne())
                 .unwrap_or_else(|| a.len().cmp(&b.len())),
             (Column::Char(a), Column::Char(b)) => a.cmp(b),
-            (Column::Sym(a), Column::Sym(b)) => a
-                .iter()
-                .zip(b)
-                .map(|(x, y)| Atom::Symbol(*x).cmp(&Atom::Symbol(*y)))
-                .find(|o| o.is_ne())
-                .unwrap_or_else(|| a.len().cmp(&b.len())),
+            (Column::Sym(a), Column::Sym(b)) => a.cmp(b),
             _ => self.type_code().cmp(&other.type_code()),
         }
     }

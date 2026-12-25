@@ -84,10 +84,7 @@ pub(super) fn compare_items(a: Item, b: Item) -> Ordering {
         (Item::Long(x), Item::Float(y)) => float_order(long_to_float(x), y),
         (Item::Float(x), Item::Long(y)) => float_order(x, long_to_float(y)),
         (Item::Char(x), Item::Char(y)) => x.cmp(&y),
-        // Symbols order by name; the null symbol is the empty name.
-        // Equal symbols share an id, so no interner lookup is needed for `=` and `<>`.
-        (Item::Sym(x), Item::Sym(y)) if x == y => Ordering::Equal,
-        (Item::Sym(x), Item::Sym(y)) => x.as_str().cmp(y.as_str()),
+        (Item::Sym(x), Item::Sym(y)) => x.cmp(&y),
         _ => unreachable!("operand kinds are checked before elements are ordered"),
     }
 }
