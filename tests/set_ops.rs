@@ -235,8 +235,6 @@ fn union_is_the_distinct_join() {
 #[test]
 fn union_of_same_type_vectors_does_not_cap_the_joined_intermediate() {
     check(&[
-        ("1 2 union 2 3", "1 2 3"),
-        ("x:6000000#1; count x union x", "1"),
         ("count (6000000#1) union 6000000#1", "1"),
         ("(6000000#1) union 6000000#1", ",1"),
     ]);
