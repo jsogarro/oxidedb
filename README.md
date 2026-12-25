@@ -20,7 +20,7 @@ OxideDB aims to provide the power and expressiveness of Q/KDB+ with Rust's memor
 
 ### Prerequisites
 
-- Rust 1.78 or later (`Cargo.lock` is version 4)
+- Rust 1.88 or later (`Cargo.lock` is version 4)
 - Cargo
 
 ### Building
