@@ -39,10 +39,10 @@ oxidedb> x1:100
 100
 ```
 
-A leading underscore is rejected:
+A leading underscore is the drop verb, not part of a name, so it cannot start one:
 ```
 oxidedb> _a:1
-'parse: invalid identifier: a name must start with a letter, not '_'
+'nyi: _
 ```
 
 A name that starts with a digit is an error: a number glued to a letter is an invalid literal.

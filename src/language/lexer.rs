@@ -36,6 +36,12 @@ pub enum Token {
     Bang,
     Dollar,
     At,
+    Pipe,
+    Ampersand,
+    Tilde,
+    Caret,
+    Question,
+    Underscore,
 
     // Adverbs (lexed; not yet parsed)
     Over,
@@ -98,6 +104,12 @@ impl fmt::Display for Token {
             Token::Bang => write!(f, "!"),
             Token::Dollar => write!(f, "$"),
             Token::At => write!(f, "@"),
+            Token::Pipe => write!(f, "|"),
+            Token::Ampersand => write!(f, "&"),
+            Token::Tilde => write!(f, "~"),
+            Token::Caret => write!(f, "^"),
+            Token::Question => write!(f, "?"),
+            Token::Underscore => write!(f, "_"),
             Token::EachPrior => write!(f, "':"),
             Token::LeftBrace => write!(f, "{{"),
             Token::RightBrace => write!(f, "}}"),
@@ -120,11 +132,9 @@ impl fmt::Display for Token {
 }
 
 fn bad_identifier_char(ch: char) -> QError {
-    if ch == '_' {
-        QError::parse("invalid identifier: a name must start with a letter, not '_'")
-    } else {
-        QError::parse(format!("invalid identifier: non-ASCII character '{ch}'; names are ASCII letters, digits and '_'"))
-    }
+    QError::parse(format!(
+        "invalid identifier: non-ASCII character '{ch}'; names are ASCII letters, digits and '_'"
+    ))
 }
 
 fn is_ident_char(c: char) -> bool {
@@ -245,6 +255,13 @@ impl Lexer {
                 '}' => self.single(Token::RightBrace),
                 '$' => self.single(Token::Dollar),
                 '@' => self.single(Token::At),
+                '|' => self.single(Token::Pipe),
+                '&' => self.single(Token::Ampersand),
+                '~' => self.single(Token::Tilde),
+                '^' => self.single(Token::Caret),
+                '?' => self.single(Token::Question),
+                // A name never starts with `_`; one glued after a letter is read by `read_identifier`.
+                '_' => self.single(Token::Underscore),
                 '\'' => self.adverb(Token::Quote, Token::EachPrior),
                 '.' if self.next_is_digit() => self.read_number(),
                 '(' => {
@@ -271,7 +288,7 @@ impl Lexer {
                 '"' => self.read_character(),
                 ch if ch.is_ascii_digit() => self.read_number(),
                 ch if ch.is_ascii_alphabetic() => self.read_identifier(),
-                ch if ch.is_alphanumeric() || ch == '_' => Err(bad_identifier_char(ch)),
+                ch if ch.is_alphanumeric() => Err(bad_identifier_char(ch)),
                 '`' => self.read_symbols(),
                 _ => Err(QError::parse(format!("unexpected character: {ch}"))),
             },

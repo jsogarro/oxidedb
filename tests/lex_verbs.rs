@@ -1,5 +1,6 @@
 //! Verb and punctuation tokens (lexer only; the parser reports each as not
-//! yet implemented; the dyadic verbs parse since `tests/dyadic_verbs.rs`).
+//! yet implemented; the dyadic verbs parse since `tests/dyadic_verbs.rs`, and
+//! `| & ~ ^ ? _` are covered by `tests/lex_new_verbs.rs`).
 use oxidedb::language::lexer::Token;
 use oxidedb::{Interpreter, Lexer, QError};
 
@@ -128,18 +129,14 @@ fn lex_verbs_interplay() {
 
 #[test]
 fn lex_verbs_unknown_characters_still_rejected() {
-    for ch in ["^", "&", "|", "~", "?", "&&"] {
-        let first = &ch[..1];
+    for ch in ["§", ".", "§§"] {
+        let first = &ch[..ch.chars().next().unwrap().len_utf8()];
         assert_eq!(
             Lexer::new(ch).tokenize().expect_err(ch),
             unexpected(first),
             "{ch}"
         );
     }
-    assert_eq!(
-        Lexer::new("_").tokenize().unwrap_err(),
-        QError::parse("invalid identifier: a name must start with a letter, not '_'")
-    );
 }
 
 #[test]
