@@ -3,6 +3,7 @@
 
 mod arith;
 mod compare;
+pub(crate) mod find;
 mod join;
 mod matching;
 mod take;
@@ -41,6 +42,7 @@ fn dyad_unchecked(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
         Verb::Take => take::dyad(left, right),
         Verb::Join => join::dyad(left, right),
         Verb::Match => Ok(matching::dyad(left, right)),
+        Verb::Find => find::dyad(left, right),
         _ => Err(QError::Nyi(verb.symbol().into())),
     }
 }

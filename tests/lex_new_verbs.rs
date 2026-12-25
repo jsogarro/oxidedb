@@ -92,6 +92,9 @@ fn each_verb_parses_to_its_own_dyadic_verb() {
 #[test]
 fn each_dyad_is_nyi_with_its_own_message() {
     for (src, _, _) in NEW {
+        if src == "?" {
+            continue; // find has a kernel; tests/set_ops.rs
+        }
         let mut forms = vec![format!("1 {src} 2"), format!("1 2 {src} 3 4")];
         if src != "_" {
             // a glued `_` after a number is an invalid literal, tested above
