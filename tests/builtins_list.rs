@@ -205,6 +205,32 @@ fn raze_of_a_vector_or_atom_is_a_vector() {
 }
 
 #[test]
+fn raze_of_empty_typed_vectors_keeps_first_vector_type() {
+    for src in [
+        "(raze enlist 0#0)~0#0",
+        "(raze (0#0;0#0))~0#0",
+        "(raze (0#0;0#0f))~0#0",
+        "(raze (0#0f;0#0))~0#0f",
+        "(raze (0#0b;0#0))~0#0b",
+        "(raze (0#`;0#`))~0#`",
+        "(raze (\"\";\"\"))~\"\"",
+        "(raze (\"\";0#0))~\"\"",
+        "(raze (0#0;()))~0#0",
+        "(raze (();0#0))~0#0",
+        "(raze (();0#0f))~0#0f",
+        "(raze (0#0;();0#0f))~0#0",
+        "(raze ())~()",
+        "(raze enlist ())~()",
+        "(raze (();()))~()",
+        "(raze (0#0;1#0f))~1#0f",
+        "(raze (0#0f;1 2))~1 2",
+        "(raze (();0#0;1#0f))~1#0f",
+    ] {
+        assert_eq!(show(src), "1b", "{src}");
+    }
+}
+
+#[test]
 fn raze_book_example() {
     // Q for Mortals 3e, Ch 6 §6.7.6 (Over for accumulation)
     assert_eq!(

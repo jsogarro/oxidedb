@@ -149,5 +149,10 @@ fn raze(args: &[Value]) -> QResult<Value> {
             Value::List(inner) => out.extend(inner.iter().cloned()),
         }
     }
+    if out.is_empty() {
+        if let Some(empty_vec) = items.iter().find(|v| matches!(v, Value::Vector(_))) {
+            return Ok(empty_vec.clone());
+        }
+    }
     Value::list_checked(out)
 }
