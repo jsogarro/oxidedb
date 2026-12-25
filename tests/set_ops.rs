@@ -218,6 +218,30 @@ fn union_of_same_type_vectors_does_not_cap_the_joined_intermediate() {
     ]);
 }
 
+#[test]
+fn union_with_atom_operand_uses_streaming_path() {
+    check(&[
+        ("1 2 union 2", "1 2"),
+        ("2 union 1 2", "2 1"),
+        ("1 union 1", ",1"),
+        ("(0#0) union 1", ",1"),
+        ("1 union 0#0", ",1"),
+        ("(0#0) union 1f", ",1f"),
+        ("1f union 0#0", ",1f"),
+    ]);
+    let mut i = Interpreter::new();
+    i.eval_line("x:10000000#1").unwrap();
+    for (src, want) in [
+        ("count x union 1#2", "2"),
+        ("count x union 2", "2"),
+        ("count 2 union x", "2"),
+        ("x union 2", "1 2"),
+        ("2 union x", "2 1"),
+    ] {
+        assert_eq!(i.eval_line(src).unwrap().unwrap().to_string(), want, "{src}");
+    }
+}
+
 // Q for Mortals 3e, Ch 3 §3.9.6 Find.
 #[test]
 fn q4m_ch3_3_9_6_find() {

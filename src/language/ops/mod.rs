@@ -9,7 +9,7 @@ mod fill;
 pub(crate) mod find;
 mod flat;
 mod intdiv;
-mod join;
+pub(crate) mod join;
 mod matching;
 mod minmax;
 mod take;

@@ -1,7 +1,7 @@
 use super::BuiltinDef;
 use crate::error::QResult;
 use crate::language::ast::Verb;
-use crate::language::ops::{self, find};
+use crate::language::ops::{self, find, join};
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
@@ -52,8 +52,8 @@ fn inter(args: &[Value]) -> QResult<Value> {
 }
 
 fn union(args: &[Value]) -> QResult<Value> {
-    if let (Value::Vector(a), Value::Vector(b)) = (&args[0], &args[1]) {
-        if let Some(col) = find::distinct_pair(a, b) {
+    if let (Some(a), Some(b)) = (join::column(&args[0]), join::column(&args[1])) {
+        if let Some(col) = find::distinct_pair(&a, &b) {
             return Ok(Value::Vector(Rc::new(col?)));
         }
     }
