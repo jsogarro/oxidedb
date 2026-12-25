@@ -10,7 +10,6 @@ pub(crate) mod find;
 mod flat;
 mod intdiv;
 pub(crate) mod join;
-mod matching;
 mod minmax;
 mod take;
 
@@ -19,6 +18,7 @@ use flat::Flat;
 use crate::error::{QError, QResult};
 use crate::language::apply::apply;
 use crate::language::ast::Verb;
+use crate::types::atom::Atom;
 use crate::types::value::Value;
 
 /// Apply a binary verb. Verbs without a kernel yet give `'nyi: <verb>`.
@@ -49,7 +49,7 @@ fn dyad_uncapped(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
         Verb::Or | Verb::And => minmax::dyad(verb, left, right),
         Verb::Take => take::dyad(left, right),
         Verb::Join => join::dyad(left, right),
-        Verb::Match => Ok(matching::dyad(left, right)),
+        Verb::Match => Ok(Value::Atom(Atom::Boolean(left == right))),
         Verb::Find => find::dyad(left, right),
         Verb::Fill => fill::dyad(left, right),
         Verb::Drop => drop::dyad(left, right),
