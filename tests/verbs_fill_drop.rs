@@ -236,6 +236,7 @@ fn drop_counts_unicode_scalars() {
 fn remove_item_at_an_index() {
     assert_eq!(ok("(til 5)_2"), lv(&[0, 1, 3, 4]));
     assert_eq!(ok("1 2 3_0"), lv(&[2, 3]));
+    assert_eq!(ok("1 2 3 _ 1"), lv(&[1, 3]));
     assert_eq!(ok("\"abc\"_1"), cv("ac"));
     assert_eq!(ok("(1;2)_0"), lv(&[2]));
 }

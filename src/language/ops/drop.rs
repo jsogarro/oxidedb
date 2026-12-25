@@ -1,6 +1,6 @@
-//! `x_y`, by what `x` is: a long atom drops that many items from the front of a list (from the
-//! back when negative); a long vector cuts the list at those indexes; a list with an atom `y`
-//! removes the item at index `y`.
+//! `x_y`: an atom `x` (long or boolean) drops that many items from the front of list `y` (from
+//! the back when negative); a list `x` with an atom `y` removes the item at long index `y`; a
+//! long vector `x` with a list `y` cuts `y` at those indexes.
 
 use super::take::count;
 use crate::error::{QError, QResult};
