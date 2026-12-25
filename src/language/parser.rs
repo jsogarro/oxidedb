@@ -28,7 +28,6 @@ fn nyi_token(token: &Token) -> Option<QError> {
         | Token::Hash
         | Token::Comma
         | Token::Bang
-        | Token::Dollar
         | Token::At
         | Token::Pipe
         | Token::Ampersand
@@ -80,6 +79,7 @@ fn verb_of(token: &Token) -> Option<Verb> {
         Token::Caret => Verb::Fill,
         Token::Question => Verb::Find,
         Token::Underscore => Verb::Drop,
+        Token::Dollar => Verb::Cast,
         _ => return None,
     })
 }
@@ -360,6 +360,14 @@ impl Parser {
         }
         if matches!(self.peek(), Token::Integer(_) | Token::Float(_)) {
             return self.numeric_run();
+        }
+        if self.match_tokens(&[Token::Dollar]) {
+            // `$` has no monadic form; `$[c;t;f]` is the conditional
+            return Err(if self.check(&Token::LeftBracket) {
+                QError::Nyi("$".into())
+            } else {
+                QError::Signal("$".into())
+            });
         }
         match self.advance() {
             Token::Boolean(b) => Ok(Expr::Lit(Value::Atom(Atom::Boolean(*b)))),

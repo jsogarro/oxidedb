@@ -18,7 +18,7 @@ fn unexpected(ch: &str) -> QError {
     QError::Parse(format!("unexpected character: {ch}"))
 }
 
-const DYADIC: &[&str] = &["=", "<", ">", "<>", "<=", ">=", "#", ",", "!"];
+const DYADIC: &[&str] = &["=", "<", ">", "<>", "<=", ">=", "#", ",", "!", "$"];
 
 const SINGLES: &[(&str, Token)] = &[
     ("=", Token::Equal),
@@ -165,7 +165,6 @@ fn lex_verbs_parser_rejects_as_nyi() {
     }
     assert_eq!(eval_err("=").to_string(), "'nyi: =");
     assert_eq!(eval_err("<>").to_string(), "'nyi: <>");
-    assert_eq!(eval_err("1$2").to_string(), "'nyi: $");
 }
 
 #[test]
@@ -265,7 +264,6 @@ fn lex_verbs_negative_literal_after_noun_endings() {
 #[test]
 fn lex_verbs_nyi_inside_parentheses() {
     for (src, detail) in [
-        ("(1$2)", "$"),
         ("x:(1@2)", "@"),
         ("(1/2)", "adverb '/'"),
         ("(1\\2)", "adverb '\\'"),

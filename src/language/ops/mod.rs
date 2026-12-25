@@ -2,6 +2,7 @@
 //! knows how a verb treats atoms, vectors and lists.
 
 mod arith;
+pub(crate) mod cast;
 mod compare;
 mod drop;
 mod fill;
@@ -49,6 +50,7 @@ fn dyad_unchecked(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
         Verb::Find => find::dyad(left, right),
         Verb::Fill => fill::dyad(left, right),
         Verb::Drop => drop::dyad(left, right),
+        Verb::Cast => cast::dyad(left, right),
         _ => Err(QError::Nyi(verb.symbol().into())),
     }
 }
