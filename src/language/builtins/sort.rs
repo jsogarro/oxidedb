@@ -14,13 +14,17 @@ pub const DEFS: &[BuiltinDef] = &[
     BuiltinDef::new("idesc", 1, idesc),
 ];
 
+fn order<T>(descending: bool, cmp: impl Fn(&T, &T) -> Ordering, a: &T, b: &T) -> Ordering {
+    if descending {
+        cmp(b, a)
+    } else {
+        cmp(a, b)
+    }
+}
+
 fn sort_slice<T: Copy>(x: &[T], descending: bool, cmp: impl Fn(&T, &T) -> Ordering) -> Vec<T> {
     let mut out = x.to_vec();
-    if descending {
-        out.sort_by(|a, b| cmp(b, a));
-    } else {
-        out.sort_by(cmp);
-    }
+    out.sort_by(|a, b| order(descending, &cmp, a, b));
     out
 }
 
@@ -42,11 +46,7 @@ fn sort_pairs<T: Copy>(x: &[T], descending: bool, cmp: impl Fn(&T, &T) -> Orderi
         .collect();
     // every position is distinct, so breaking ties ascending makes the order strict and total;
     // unstable sort produces the same stable result without a scratch allocation
-    if descending {
-        pairs.sort_unstable_by(|a, b| cmp(&b.0, &a.0).then_with(|| a.1.cmp(&b.1)));
-    } else {
-        pairs.sort_unstable_by(|a, b| cmp(&a.0, &b.0).then_with(|| a.1.cmp(&b.1)));
-    }
+    pairs.sort_unstable_by(|a, b| order(descending, &cmp, &a.0, &b.0).then_with(|| a.1.cmp(&b.1)));
     pairs.into_iter().map(|(_, i)| i).collect()
 }
 
@@ -81,11 +81,7 @@ fn list_permutation(items: &[Value], descending: bool) -> QResult<Vec<usize>> {
         }
     }
     let mut idx: Vec<usize> = (0..items.len()).collect();
-    if descending {
-        idx.sort_by(|&i, &j| items[j].cmp(&items[i]));
-    } else {
-        idx.sort_by(|&i, &j| items[i].cmp(&items[j]));
-    }
+    idx.sort_by(|&i, &j| order(descending, Value::cmp, &items[i], &items[j]));
     Ok(idx)
 }
 
