@@ -150,5 +150,9 @@ fn floor_mod(x: Item, y: Item, float_out: bool) -> QResult<Item> {
     floor_quotient(as_float(x), divisor)?;
     let rem = as_float(x) % divisor;
     let shift = rem != 0.0 && (rem < 0.0) != (divisor < 0.0);
+    // nothing of a finite dividend fits below an infinite divisor on its own side
+    if divisor.is_infinite() && !shift {
+        return Ok(Item::Float(f64::NAN));
+    }
     Ok(Item::Float(if shift { rem + divisor } else { rem }))
 }

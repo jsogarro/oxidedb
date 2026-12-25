@@ -229,6 +229,23 @@ fn a_zero_divisor_or_a_null_gives_the_null_of_the_result_type() {
     ]);
 }
 
+/// A divisor of infinity leaves only the infinity itself when the dividend has the opposite
+/// sign, and otherwise a null. Verified in q 4.1.
+#[test]
+fn mod_by_an_infinity_gives_the_divisor_or_a_null() {
+    check(&[
+        ("5 mod 0w", "0n"),
+        ("7.5 mod 0w", "0n"),
+        ("-5 mod 0w", "0w"),
+        ("5 mod -0w", "-0w"),
+        ("-5 mod -0w", "0n"),
+        ("0 mod 0w", "0n"),
+        ("0 mod -0w", "0n"),
+        ("-7.5 mod -0w", "0n"),
+        ("5 6 -1 mod 0w", "0n 0n 0w"),
+    ]);
+}
+
 #[test]
 fn a_quotient_beyond_the_long_range_is_overflow() {
     // q 4.1 returns a null (`1 div 1e-30` is `0N`, `1e30 div 7` and `1e30 mod 7` are `0n`);
