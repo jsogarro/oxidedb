@@ -103,3 +103,11 @@ fn except_table_is_sized_up_front_for_distinct_keys() {
     // set 38 + 3 MB of booleans + the 24 MB of kept positions
     all_distinct("count x except x", "0", 70);
 }
+
+/// A vector against a general list is looked up an item at a time, never boxed whole.
+/// `x` is a 24 MB column; the booleans of `in` take 3 MB, the longs of `?` 24 MB.
+#[test]
+fn a_general_list_operand_does_not_box_the_vector_operand() {
+    bounded(&["x:til 3000000"], "count x in (1;`a)", N, 5);
+    bounded(&["x:til 3000000"], "count (1;`a)?x", N, 30);
+}

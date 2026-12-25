@@ -6,6 +6,7 @@ use crate::error::{QError, QResult};
 use crate::types::atom::{float_key, Atom};
 use crate::types::column::Column;
 use crate::types::value::Value;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -93,14 +94,22 @@ fn held_type(haystack: &Value) -> Option<i8> {
     }
 }
 
-/// The items of `probe` to look up in `haystack`, after q's type rule: a typed haystack
+/// The items of `v` one at a time: a vector's elements are made as they are read, never stored.
+fn each_item(v: &Value) -> Box<dyn Iterator<Item = Cow<'_, Value>> + '_> {
+    match v {
+        Value::Atom(_) => Box::new(std::iter::once(Cow::Borrowed(v))),
+        Value::Vector(c) => Box::new((0..c.len()).map(|i| Cow::Owned(Value::Atom(c.get(i))))),
+        Value::List(l) => Box::new(l.iter().map(Cow::Borrowed)),
+    }
+}
+
+/// q's type rule for looking `probe` up in `haystack`: a typed haystack
 /// (an atom or a vector, even an empty one) only holds items of its own type, so any other needle is
 /// `'type`; a general list matches any item.
-pub(crate) fn needles(haystack: &Value, probe: &Value) -> QResult<Vec<Value>> {
+fn check_needles(haystack: &Value, probe: &Value) -> QResult<()> {
     if let Some(t) = held_type(haystack) {
         check_needle_type(t, probe)?;
     }
-    let found = items(probe);
     // q matches a whole vector against the items of a list of lists, otherwise item-wise;
     // O cannot tell the two apart yet
     let nested =
@@ -108,7 +117,7 @@ pub(crate) fn needles(haystack: &Value, probe: &Value) -> QResult<Vec<Value>> {
     if nested && matches!(probe, Value::Vector(_)) {
         return Err(QError::Nyi("a vector against a list of lists".into()));
     }
-    Ok(found)
+    Ok(())
 }
 
 /// For each needle, whether `haystack` holds it.
@@ -126,10 +135,9 @@ pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> 
         }
         return Ok(needle_keys(probe).map(|k| set.contains(&k)).collect());
     }
-    let found = needles(haystack, probe)?;
-    let held = items(haystack);
-    let set: HashSet<&Value> = held.iter().collect();
-    Ok(found.iter().map(|n| set.contains(n)).collect())
+    check_needles(haystack, probe)?;
+    let set: HashSet<Cow<Value>> = each_item(haystack).collect();
+    Ok(each_item(probe).map(|n| set.contains(&n)).collect())
 }
 
 /// `v` restricted to the items at `keep`, in order; a vector keeps its type even when empty.
@@ -186,37 +194,35 @@ pub(crate) fn distinct(v: &Value) -> QResult<Value> {
 
 /// `x?y`: the index of each item of `y` in `x`, or `count x` when absent.
 pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
-    if let Value::Atom(_) = left {
-        return Err(QError::Nyi("roll".into()));
-    }
-    if let Value::Vector(c) = left {
-        check_needle_type(-c.type_code(), right)?;
-        if let Value::Atom(a) = right {
-            let key = atom_key(a);
-            let at = column_keys(c).position(|k| k == key);
-            return Ok(Value::Atom(Atom::Integer(long(at.unwrap_or(c.len())))));
-        }
-        let mut first = HashMap::with_capacity(distinct_hint(column_keys(c), c.len()));
-        for (i, k) in column_keys(c).enumerate() {
-            first.entry(k).or_insert(i);
-        }
-        let index = |k: u64| first.get(&k).copied().map_or_else(|| long(c.len()), long);
-        return Ok(match right {
-            Value::Atom(a) => Value::Atom(Atom::Integer(index(atom_key(a)))),
-            _ => Value::Vector(Rc::new(Column::Long(
+    match left {
+        Value::Atom(_) => Err(QError::Nyi("roll".into())),
+        Value::Vector(c) => {
+            check_needle_type(-c.type_code(), right)?;
+            if let Value::Atom(a) = right {
+                let key = atom_key(a);
+                let at = column_keys(c).position(|k| k == key);
+                return Ok(Value::Atom(Atom::Integer(long(at.unwrap_or(c.len())))));
+            }
+            let mut first = HashMap::with_capacity(distinct_hint(column_keys(c), c.len()));
+            for (i, k) in column_keys(c).enumerate() {
+                first.entry(k).or_insert(i);
+            }
+            let index = |k: u64| first.get(&k).copied().map_or_else(|| long(c.len()), long);
+            Ok(Value::Vector(Rc::new(Column::Long(
                 needle_keys(right).map(index).collect(),
-            ))),
-        });
+            ))))
+        }
+        Value::List(l) => {
+            check_needles(left, right)?;
+            let mut first = HashMap::new();
+            for (i, item) in l.iter().enumerate() {
+                first.entry(item).or_insert(i);
+            }
+            let index = |n: Cow<Value>| first.get(&*n).copied().map_or_else(|| long(l.len()), long);
+            Ok(match right {
+                Value::Atom(_) => Value::Atom(Atom::Integer(index(Cow::Borrowed(right)))),
+                _ => Value::Vector(Rc::new(Column::Long(each_item(right).map(index).collect()))),
+            })
+        }
     }
-    let wanted = needles(left, right)?;
-    let held = items(left);
-    let mut first = HashMap::new();
-    for (i, item) in held.iter().enumerate() {
-        first.entry(item).or_insert(i);
-    }
-    let index = |n: &Value| first.get(n).copied().map_or_else(|| long(held.len()), long);
-    Ok(match right {
-        Value::Atom(_) => Value::Atom(Atom::Integer(index(&wanted[0]))),
-        _ => Value::Vector(Rc::new(Column::Long(wanted.iter().map(index).collect()))),
-    })
 }
