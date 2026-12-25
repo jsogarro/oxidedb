@@ -381,7 +381,7 @@ oxidedb> (0.5+0.25) = 0.75
 ```
 Sums of halves and quarters are exact in binary, so that last one is true.
 
-You may be tempted to count how many items match, for example how many entries of `v>1` are true. That needs a way to add up a vector, which does not exist yet, so for now the boolean vector is the answer.
+You may be tempted to count how many items match, for example how many entries of `v>1` are true. Adding up a vector is `sum`, in Chapter 4; for now the boolean vector is the answer.
 
 ## `til` and `count`
 
@@ -409,7 +409,7 @@ oxidedb> count til 3 + 2
 oxidedb> 10 * til 3
 0 10 20
 ```
-The argument can also go in square brackets, `til[5]`, which is the same thing written the way you write a call with several arguments. A function that wants one argument is a `'rank` error with two or none. `til` of a negative number or the null is a `'domain` error, and of anything but a long a `'type` error:
+The argument can also go in square brackets, `til[5]`, which is the same thing written the way you write a call with several arguments. A function that wants one argument is a `'rank` error with two or none. `til` of a negative number or the null is a `'domain` error, and of anything but a long or a boolean a `'type` error:
 ```
 oxidedb> til[5]
 0 1 2 3 4
@@ -422,7 +422,7 @@ oxidedb> til 2.5
 oxidedb> til[]
 'rank
 ```
-(In q, `til 1b` is `,0` and `til[]` is a `'type` error; O reports `'type` and `'rank`.) A name like `til` belongs to the language, so you cannot assign to it, and on its own it is not yet a value you can print:
+(In q, `til[]` is a `'type` error; O reports `'rank`.) A name like `til` belongs to the language, so you cannot assign to it, and on its own it is not yet a value you can print:
 ```
 oxidedb> til:3
 'parse: cannot assign to builtin til
