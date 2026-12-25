@@ -62,3 +62,12 @@ fn drop_remove_and_take_copy_the_range_directly() {
 fn where_expands_the_counts_without_copying_them() {
     bounded(&["x:3000000#1"], "count where x", N, 36);
 }
+
+/// An atom needle scans the column once and builds no table.
+#[test]
+fn atom_needle_scans_without_a_table() {
+    bounded(&["x:til 3000000"], "x?2999999", "2999999", 1);
+    bounded(&["x:til 3000000"], "x?-5", "3000000", 1);
+    bounded(&["x:til 3000000"], "2999999 in x", "1b", 1);
+    bounded(&["x:til 3000000"], "-5 in x", "0b", 1);
+}

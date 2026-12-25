@@ -100,6 +100,10 @@ pub(crate) fn needles(haystack: &Value, probe: &Value) -> QResult<Vec<Value>> {
 pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> {
     if let Value::Vector(c) = haystack {
         check_needle_type(-c.type_code(), probe)?;
+        if let Value::Atom(a) = probe {
+            let key = atom_key(a);
+            return Ok(vec![column_keys(c).any(|k| k == key)]);
+        }
         // inserted one by one: `collect` would reserve a slot per element, not per distinct one
         let mut set = HashSet::new();
         for k in column_keys(c) {
@@ -169,6 +173,11 @@ pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
     }
     if let Value::Vector(c) = left {
         check_needle_type(-c.type_code(), right)?;
+        if let Value::Atom(a) = right {
+            let key = atom_key(a);
+            let at = column_keys(c).position(|k| k == key);
+            return Ok(Value::Atom(Atom::Integer(long(at.unwrap_or(c.len())))));
+        }
         let mut first = HashMap::new();
         for (i, k) in column_keys(c).enumerate() {
             first.entry(k).or_insert(i);
