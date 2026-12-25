@@ -9,7 +9,6 @@ use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::sym::Sym;
 use crate::types::value::Value;
-use std::rc::Rc;
 
 pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
     match (left, right) {
@@ -75,7 +74,7 @@ fn vector(fills: &Column, held: &Column) -> QResult<Value> {
     } else {
         fill_columns(fills, held)?
     };
-    Ok(Value::Vector(Rc::new(column)))
+    Ok(Value::vector(column))
 }
 
 /// `held` with each null replaced by the item of `fills` at its position (the only item of a

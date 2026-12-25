@@ -71,6 +71,10 @@ pub enum Value {
 }
 
 impl Value {
+    pub fn vector(column: Column) -> Value {
+        Value::Vector(Rc::new(column))
+    }
+
     /// q type code: negative for atoms, positive for vectors, 0 for a general list.
     pub fn type_code(&self) -> i8 {
         match self {
@@ -191,7 +195,7 @@ impl Value {
             })
             .collect();
         match atoms.as_deref().and_then(Column::from_atoms) {
-            Some(col) => Value::Vector(Rc::new(col)),
+            Some(col) => Value::vector(col),
             None => Value::List(Rc::new(items)),
         }
     }

@@ -37,7 +37,7 @@ fn cast(target: Target, v: &Value) -> QResult<Value> {
         Value::Atom(a) => convert(target, a).map(Value::Atom),
         Value::Vector(c) => convert_column(target, c).map(Value::Vector),
         // q gives the typed empty list for `()`
-        Value::List(items) if items.is_empty() => Ok(Value::Vector(Rc::new(empty(target)))),
+        Value::List(items) if items.is_empty() => Ok(Value::vector(empty(target))),
         Value::List(items) => items
             .iter()
             .map(|x| cast(target, x))
@@ -123,9 +123,7 @@ fn symbol_from_string(v: &Value) -> QResult<Value> {
         return Ok(Value::Atom(Atom::Symbol(Sym::intern(&s))));
     }
     match v {
-        Value::List(items) if items.is_empty() => {
-            Ok(Value::Vector(Rc::new(Column::Sym(Vec::new()))))
-        }
+        Value::List(items) if items.is_empty() => Ok(Value::vector(Column::Sym(Vec::new()))),
         Value::List(items) => items
             .iter()
             .map(symbol_from_string)
@@ -193,7 +191,7 @@ fn atom_string(a: &Atom, total: Option<&mut u64>) -> QResult<Value> {
     }
     let mut chars = Vec::with_capacity(len);
     chars.extend(s.chars());
-    Ok(Value::Vector(Rc::new(Column::Char(chars))))
+    Ok(Value::vector(Column::Char(chars)))
 }
 
 /// The text of an atom as q's `string` gives it: nulls are empty, floats print in the

@@ -5,7 +5,6 @@ use crate::language::ops;
 use crate::types::atom::Atom;
 use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::value::Value;
-use std::rc::Rc;
 
 pub const DEFS: &[BuiltinDef] = &[
     BuiltinDef::new("til", 1, til),
@@ -24,7 +23,7 @@ fn til(args: &[Value]) -> QResult<Value> {
         Value::Atom(Atom::Boolean(b)) => i64::from(*b),
         _ => return Err(QError::Type),
     };
-    Ok(Value::Vector(Rc::new(Column::range(checked_len(n)?))))
+    Ok(Value::vector(Column::range(checked_len(n)?)))
 }
 
 fn count(args: &[Value]) -> QResult<Value> {

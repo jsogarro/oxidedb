@@ -100,7 +100,7 @@ fn list_permutation(items: &[Value], descending: bool) -> QResult<Vec<usize>> {
 fn sorted(v: &Value, descending: bool) -> QResult<Value> {
     match v {
         Value::Atom(_) => Err(QError::Rank),
-        Value::Vector(c) => Ok(Value::Vector(Rc::new(sort_column(c, descending)))),
+        Value::Vector(c) => Ok(Value::vector(sort_column(c, descending))),
         Value::List(items) => {
             let idx = list_permutation(items, descending)?;
             Ok(Value::List(Rc::new(
@@ -135,5 +135,5 @@ fn positions(v: &Value, descending: bool) -> QResult<Value> {
             .map(index_as_long)
             .collect(),
     };
-    Ok(Value::Vector(Rc::new(Column::Long(at))))
+    Ok(Value::vector(Column::Long(at)))
 }

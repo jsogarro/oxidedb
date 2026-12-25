@@ -10,7 +10,6 @@ use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
 use std::cmp::Ordering;
-use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Out {
@@ -58,7 +57,7 @@ fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
     };
     match result_len(&left, &right)? {
         None => Ok(Value::Atom(atom(ty, pick(0)?))),
-        Some(n) => Ok(Value::Vector(Rc::new(column(ty, n, pick)?))),
+        Some(n) => Ok(Value::vector(column(ty, n, pick)?)),
     }
 }
 

@@ -7,7 +7,6 @@ use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
-use std::rc::Rc;
 
 pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
     match (left, right) {
@@ -28,7 +27,7 @@ fn len(v: &Value) -> QResult<usize> {
 /// The items `from..to` of a list; a general list renormalises, as every list built from items.
 fn slice(v: &Value, from: usize, to: usize) -> Value {
     match v {
-        Value::Vector(c) => Value::Vector(Rc::new(c.slice(from, to))),
+        Value::Vector(c) => Value::vector(c.slice(from, to)),
         Value::List(l) => Value::from_items(l[from..to].to_vec()),
         Value::Atom(_) => unreachable!("slice of a list"),
     }
@@ -54,7 +53,7 @@ fn remove_item(list: &Value, index: &Atom) -> QResult<Value> {
         return Ok(list.clone());
     };
     Ok(match list {
-        Value::Vector(c) => Value::Vector(Rc::new(c.without(at))),
+        Value::Vector(c) => Value::vector(c.without(at)),
         Value::List(l) => {
             let kept = l.iter().enumerate().filter(|&(p, _)| p != at);
             Value::from_items(kept.map(|(_, item)| item.clone()).collect())

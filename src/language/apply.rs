@@ -135,7 +135,7 @@ fn index_with_null(target: &Value, idx: &Value, null: &mut Option<Value>) -> QRe
                 _ => return Err(QError::Type),
             };
             Ok(match target {
-                Value::Vector(col) => Value::Vector(Rc::new(col.index(&positions))),
+                Value::Vector(col) => Value::vector(col.index(&positions)),
                 Value::List(items) => {
                     // an out-of-range position gives the first item's null, an atom of its type
                     let pick = |&pos: &i64| {
@@ -186,7 +186,7 @@ fn null_like(items: &[Value]) -> Value {
 fn null_of(v: &Value) -> Value {
     match v {
         Value::Atom(a) => Value::Atom(a.null_like()),
-        Value::Vector(c) => Value::Vector(Rc::new(c.index(&[]))),
+        Value::Vector(c) => Value::vector(c.index(&[])),
         Value::List(inner) => Value::from_items(inner.iter().map(null_of).collect()),
     }
 }

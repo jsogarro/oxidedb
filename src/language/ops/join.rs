@@ -6,7 +6,6 @@ use crate::error::QResult;
 use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::value::Value;
 use std::borrow::Cow;
-use std::rc::Rc;
 
 fn len(v: &Value) -> usize {
     match v {
@@ -56,7 +55,7 @@ pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
             .zip(column(right))
             .and_then(|(a, b)| a.concat(&b))
         {
-            Some(c) => Value::Vector(Rc::new(c)),
+            Some(c) => Value::vector(c),
             None => Value::from_items([items(left), items(right)].concat()),
         },
     )
@@ -68,6 +67,7 @@ mod tests {
     use crate::error::QError;
     use crate::types::atom::Atom;
     use crate::types::column::MAX_ELEMS;
+    use std::rc::Rc;
 
     fn general(n: usize) -> Value {
         Value::List(Rc::new(vec![Value::Atom(Atom::Boolean(true)); n]))

@@ -9,7 +9,6 @@ use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
 use std::borrow::Cow;
-use std::rc::Rc;
 
 /// i64::MIN is reserved for the long null, so producing it counts as overflow.
 fn checked(result: Option<i64>) -> QResult<i64> {
@@ -179,7 +178,7 @@ fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
 }
 
 fn column_value(c: Column) -> Value {
-    Value::Vector(Rc::new(c))
+    Value::vector(c)
 }
 
 pub fn neg(v: &Value) -> QResult<Value> {

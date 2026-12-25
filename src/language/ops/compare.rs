@@ -11,7 +11,6 @@ use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
 use std::cmp::Ordering;
-use std::rc::Rc;
 
 fn holds(verb: Verb, o: Ordering) -> bool {
     match verb {
@@ -38,5 +37,5 @@ fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
         return cmp(0).map(|t| Value::Atom(Atom::Boolean(t)));
     };
     let out = (0..n).map(cmp).collect::<QResult<_>>()?;
-    Ok(Value::Vector(Rc::new(Column::Bool(out))))
+    Ok(Value::vector(Column::Bool(out)))
 }

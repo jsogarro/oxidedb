@@ -12,7 +12,6 @@ use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
-use std::rc::Rc;
 
 /// 2^63: a quotient at or beyond it is not a long.
 const LONG_RANGE: f64 = 9_223_372_036_854_775_808.0;
@@ -59,7 +58,7 @@ fn flat(op: Op, left: Flat, right: Flat) -> QResult<Value> {
     } else {
         Column::Long(collect_to(n, |i| Ok(item(i)?.as_long()))?)
     };
-    Ok(Value::Vector(Rc::new(column)))
+    Ok(Value::vector(column))
 }
 
 fn atom(it: Item) -> Atom {

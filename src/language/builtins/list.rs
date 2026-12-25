@@ -15,14 +15,6 @@ pub const DEFS: &[BuiltinDef] = &[
     BuiltinDef::new("raze", 1, raze),
 ];
 
-fn vector(c: Column) -> Value {
-    Value::Vector(Rc::new(c))
-}
-
-fn bools(v: Vec<bool>) -> Value {
-    vector(Column::Bool(v))
-}
-
 fn first(args: &[Value]) -> QResult<Value> {
     match &args[0] {
         Value::Atom(_) => Ok(args[0].clone()),
@@ -50,7 +42,7 @@ fn reverse(args: &[Value]) -> QResult<Value> {
     }
     Ok(match &args[0] {
         Value::Atom(_) => args[0].clone(),
-        Value::Vector(c) => vector(match &**c {
+        Value::Vector(c) => Value::vector(match &**c {
             Column::Bool(v) => Column::Bool(rev(v)),
             Column::Long(v) => Column::Long(rev(v)),
             Column::Float(v) => Column::Float(rev(v)),
@@ -93,7 +85,7 @@ fn expand(counts: impl Iterator<Item = i64> + Clone) -> QResult<Value> {
     for (i, n) in (0i64..).zip(counts) {
         out.extend(std::iter::repeat_n(i, usize::try_from(n).unwrap_or(0)));
     }
-    Ok(vector(Column::Long(out)))
+    Ok(Value::vector(Column::Long(out)))
 }
 
 fn null(args: &[Value]) -> QResult<Value> {
@@ -110,10 +102,10 @@ fn not_value(v: &Value) -> QResult<Value> {
         Value::Vector(c) => match &**c {
             // q 4.1 is 'type for symbol vectors (empty or not), unlike 'nyi for a symbol atom
             Column::Sym(_) => return Err(QError::Type),
-            Column::Bool(v) => bools(v.iter().map(|&b| !b).collect()),
-            Column::Long(v) => bools(v.iter().map(|&i| i == 0).collect()),
-            Column::Float(v) => bools(v.iter().map(|&f| f == 0.0).collect()),
-            Column::Char(v) => bools(v.iter().map(|&c| c == '\0').collect()),
+            Column::Bool(v) => Value::vector(Column::Bool(v.iter().map(|&b| !b).collect())),
+            Column::Long(v) => Value::vector(Column::Bool(v.iter().map(|&i| i == 0).collect())),
+            Column::Float(v) => Value::vector(Column::Bool(v.iter().map(|&f| f == 0.0).collect())),
+            Column::Char(v) => Value::vector(Column::Bool(v.iter().map(|&c| c == '\0').collect())),
         },
         Value::List(items) => {
             Value::list_checked(items.iter().map(not_value).collect::<QResult<_>>()?)?
@@ -142,11 +134,11 @@ fn not_atom(a: &Atom) -> QResult<bool> {
 fn atomic_test(v: &Value, test: fn(&Atom) -> QResult<bool>) -> QResult<Value> {
     Ok(match v {
         Value::Atom(a) => Value::Atom(Atom::Boolean(test(a)?)),
-        Value::Vector(c) => bools(
+        Value::Vector(c) => Value::vector(Column::Bool(
             (0..c.len())
                 .map(|i| test(&c.get(i)))
                 .collect::<QResult<_>>()?,
-        ),
+        )),
         Value::List(items) => Value::list_checked(
             items
                 .iter()

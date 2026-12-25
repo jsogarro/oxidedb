@@ -24,9 +24,9 @@ pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
     let n = count(left)?;
     let len = checked_len(i64::try_from(n.unsigned_abs()).unwrap_or(i64::MAX))?;
     match right {
-        Value::Vector(c) => c.take(n).map(|c| Value::Vector(Rc::new(c))),
+        Value::Vector(c) => c.take(n).map(|c| Value::vector(c)),
         Value::Atom(a) => match Column::from_atoms(std::slice::from_ref(a)) {
-            Some(c) => c.take(n).map(|c| Value::Vector(Rc::new(c))),
+            Some(c) => c.take(n).map(|c| Value::vector(c)),
             // ponytail: temporals have no column, so they repeat as a general list
             None => Ok(Value::List(Rc::new(vec![right.clone(); len]))),
         },
