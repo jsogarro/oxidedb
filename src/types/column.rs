@@ -220,21 +220,6 @@ impl Column {
         }
     }
 
-    /// All elements but the one at `at`, which must be in range.
-    #[must_use]
-    pub fn without(&self, at: usize) -> Column {
-        fn skip<T: Copy>(v: &[T], at: usize) -> Vec<T> {
-            [&v[..at], &v[at + 1..]].concat()
-        }
-        match self {
-            Column::Bool(v) => Column::Bool(skip(v, at)),
-            Column::Long(v) => Column::Long(skip(v, at)),
-            Column::Float(v) => Column::Float(skip(v, at)),
-            Column::Char(v) => Column::Char(skip(v, at)),
-            Column::Sym(v) => Column::Sym(skip(v, at)),
-        }
-    }
-
     /// Amend: element `pos[k]` becomes `src[k]` (a one-element `src` is broadcast), so with a
     /// duplicate position the last one wins. `'type` unless `src` has this column's type, in
     /// which case nothing is changed. The caller has checked that every position is in range

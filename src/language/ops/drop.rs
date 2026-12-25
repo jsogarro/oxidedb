@@ -52,7 +52,11 @@ fn remove_item(list: &Value, index: &Atom) -> QResult<Value> {
         return Ok(list.clone());
     };
     Ok(match list {
-        Value::Vector(c) => Value::vector(c.without(at)),
+        Value::Vector(c) => {
+            let mut mask = vec![true; len];
+            mask[at] = false;
+            Value::vector(c.filter_mask(&mask, true))
+        }
         Value::List(l) => {
             let kept = l.iter().enumerate().filter(|&(p, _)| p != at);
             Value::from_items(kept.map(|(_, item)| item.clone()).collect())
