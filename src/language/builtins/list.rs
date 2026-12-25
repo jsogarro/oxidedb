@@ -101,12 +101,36 @@ fn null(args: &[Value]) -> QResult<Value> {
 }
 
 fn not(args: &[Value]) -> QResult<Value> {
-    atomic_test(&args[0], |a| match a {
+    not_value(&args[0])
+}
+
+fn not_value(v: &Value) -> QResult<Value> {
+    Ok(match v {
+        Value::Atom(a) => Value::Atom(Atom::Boolean(not_atom(a)?)),
+        Value::Vector(c) => match &**c {
+            // q 4.1 is 'type for symbol vectors (empty or not), unlike 'nyi for a symbol atom
+            Column::Sym(_) => return Err(QError::Type),
+            Column::Bool(v) => bools(v.iter().map(|&b| !b).collect()),
+            Column::Long(v) => bools(v.iter().map(|&i| i == 0).collect()),
+            Column::Float(v) => bools(v.iter().map(|&f| f == 0.0).collect()),
+            Column::Char(v) => bools(v.iter().map(|&c| c == '\0').collect()),
+        },
+        Value::List(items) => Value::list_checked(
+            items
+                .iter()
+                .map(not_value)
+                .collect::<QResult<_>>()?,
+        )?,
+    })
+}
+
+fn not_atom(a: &Atom) -> QResult<bool> {
+    match a {
         Atom::Boolean(b) => Ok(!b),
         Atom::Integer(i) => Ok(*i == 0),
         Atom::Float(f) => Ok(*f == 0.0),
         Atom::Character(c) => Ok(*c == '\0'),
-        // q 4.1 is 'nyi on symbols; temporals have no literal in O yet
+        // q 4.1 is 'nyi on symbol atoms; temporals have no literal in O yet
         Atom::Symbol(_)
         | Atom::Date(_)
         | Atom::Time(_)
@@ -114,7 +138,7 @@ fn not(args: &[Value]) -> QResult<Value> {
         | Atom::NullDate
         | Atom::NullTime
         | Atom::NullTimestamp => Err(QError::Nyi("not on this type".into())),
-    })
+    }
 }
 
 /// Apply a boolean test to every atom, keeping the shape of `v`.

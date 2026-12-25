@@ -169,6 +169,11 @@ fn not_is_zero_test() {
 #[test]
 fn not_on_symbols_is_nyi_as_in_q() {
     assert!(matches!(err("not `a"), QError::Nyi(_)));
+    assert_eq!(err("not 0#`"), QError::Type);
+    assert_eq!(err("not `a`b"), QError::Type);
+    assert_eq!(err("not (1;`a`b)"), QError::Type);
+    assert_eq!(show("null 0#`"), "`boolean$()");
+    assert_eq!(show("null `a`"), "01b");
 }
 
 #[test]
