@@ -41,6 +41,11 @@ pub fn warn(line: impl fmt::Display) {
     let _ = writeln!(io::stderr().lock(), "{line}");
 }
 
+/// Strips a leading UTF-8 byte-order mark, if present.
+fn strip_bom(s: &str) -> &str {
+    s.strip_prefix('\u{feff}').unwrap_or(s)
+}
+
 /// The `\\` command ends a session (interactive or script): `\\` alone or followed by
 /// whitespace and anything (as in q). Glued text (`\\ls`) is a q system command instead.
 fn is_exit_line(line: &str) -> bool {
@@ -110,9 +115,10 @@ impl Repl {
 
     /// Piped stdin bypasses the line editor so output never depends on `TERM`.
     fn run_piped(&mut self) -> Result<()> {
-        for raw in io::stdin().lock().lines() {
+        for (i, raw) in io::stdin().lock().lines().enumerate() {
             let raw = raw.context("cannot read stdin")?;
-            if !self.handle_line(&raw, false)? {
+            let line = if i == 0 { strip_bom(&raw) } else { &raw };
+            if !self.handle_line(line, false)? {
                 return Ok(());
             }
         }
@@ -160,7 +166,7 @@ impl Repl {
     pub fn run_file(&mut self, filename: &str) -> Result<()> {
         let content =
             fs::read_to_string(filename).with_context(|| format!("cannot read {filename}"))?;
-        let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
+        let content = strip_bom(&content);
 
         let mut block_depth = 0usize;
         for (line_num, raw) in content.lines().enumerate() {

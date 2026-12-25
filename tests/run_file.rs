@@ -169,3 +169,32 @@ fn repl_piped_stdin_reports_invalid_utf8_and_fails() {
     assert!(lines.contains(&"2"), "stdout: {stdout}");
     assert!(!lines.contains(&"Goodbye!"), "stdout: {stdout}");
 }
+
+#[test]
+fn repl_piped_stdin_accepts_utf8_bom() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_oxidedb"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"\xEF\xBB\xBF1+1\n3\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(lines.contains(&"2"), "stdout: {stdout}");
+    assert!(lines.contains(&"3"), "stdout: {stdout}");
+    assert_eq!(lines.last(), Some(&"Goodbye!"), "stdout: {stdout}");
+}
