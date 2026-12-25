@@ -97,7 +97,7 @@ Phase 1 of the O language implementation is **complete** with a fully functional
 
 #### Phase 2: Vectors and Lists (book Chapter 3) 🚧 **IN PROGRESS**
 - ✅ Vector literals (`1 2 3`, `1 2.5 3`, `101b`, `` `a`b ``, `"abc"`), symbol atoms and vector arithmetic
-- ✅ `til`, `count`, `neg` and `enlist`
+- ✅ `til`, `count`, `neg`, `enlist`, and the aggregates `sum`, `prd`, `min`, `max` and `avg`
 - ✅ General lists (`(1;`a;2.5)`, `(1 2;3 4)`, `()`): mixed and nested items, normalised to a vector when the items share a type, printed as q does
 - ✅ Take and join (`#`, `,`)
 - ✅ Indexing (`v[i]`, `v i`, `v[0 2]`; out of range gives a null)
