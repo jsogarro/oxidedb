@@ -105,7 +105,7 @@ Phase 1 of the O language implementation is **complete** with a fully functional
 - ✅ Take and join (`#`, `,`)
 - ✅ Indexing (`v[i]`, `v i`, `v[0 2]`; out of range gives a null)
 - ✅ Item assignment (`v[i]:x`, `v[0 2]:7 8`; the value must have the vector's type, out of range is `'length`, a shared copy is unchanged)
-- ⏳ Slicing
+- ✅ Slicing: take (`n#x`), drop, cut and delete (`x_y`)
 - ✅ Vector arithmetic (`+ - * %` on atoms and vectors)
 - ✅ Comparison verbs in the language (`= <> < <= > >=`, giving booleans and boolean vectors)
 - ⏳ Type-preserving operations
