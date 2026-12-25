@@ -135,11 +135,8 @@ fn verbs_length_mismatch() {
 #[test]
 fn verbs_assignment_of_results() {
     let mut i = Interpreter::new();
-    assert_eq!(
-        i.eval_line("v:1 2 3").unwrap().unwrap().to_string(),
-        "1 2 3"
-    );
-    assert_eq!(i.eval_line("m:v>1").unwrap().unwrap().to_string(), "011b");
+    assert_eq!(i.eval_line("v:1 2 3").unwrap(), None);
+    assert_eq!(i.eval_line("m:v>1").unwrap(), None);
     assert_eq!(i.eval_line("m").unwrap().unwrap().to_string(), "011b");
     assert_eq!(i.eval_line("m=0 1 1").unwrap().unwrap().to_string(), "111b");
 }
