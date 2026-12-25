@@ -2,8 +2,8 @@
 //! the arithmetic verbs. `div` is a float only for a float dividend; `mod` for either operand.
 //! A zero divisor or a null operand gives the null of the result type.
 
-use super::compare::{at, count, kind, Item, Kind};
-use super::{atomic, long_to_float, Flat};
+use super::flat::{at, kind, result_len, Item, Kind};
+use super::{atomic, Flat};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::types::atom::Atom;
@@ -49,14 +49,14 @@ fn flat(op: Op, left: Flat, right: Flat) -> QResult<Value> {
             Op::Mod => floor_mod(x, y, float_out),
         }
     };
-    let Some(n) = count(&left, &right)? else {
+    let Some(n) = result_len(&left, &right)? else {
         return item(0).map(|it| Value::Atom(atom(it)));
     };
     let items = (0..n).map(item).collect::<QResult<Vec<_>>>()?;
     let column = if float_out {
-        Column::Float(items.into_iter().map(float).collect())
+        Column::Float(items.into_iter().map(Item::as_float).collect())
     } else {
-        Column::Long(items.into_iter().map(long).collect())
+        Column::Long(items.into_iter().map(Item::as_long).collect())
     };
     Ok(Value::Vector(Rc::new(column)))
 }
@@ -69,33 +69,11 @@ fn atom(it: Item) -> Atom {
     }
 }
 
-fn long(it: Item) -> i64 {
-    match it {
-        Item::Long(n) => n,
-        _ => unreachable!("a long result holds only longs"),
-    }
-}
-
-fn float(it: Item) -> f64 {
-    match it {
-        Item::Float(x) => x,
-        _ => unreachable!("a float result holds only floats"),
-    }
-}
-
 fn null(float_out: bool) -> Item {
     if float_out {
         Item::Float(f64::NAN)
     } else {
         Item::Long(LONG_NULL)
-    }
-}
-
-fn as_float(it: Item) -> f64 {
-    match it {
-        Item::Long(n) => long_to_float(n),
-        Item::Float(x) => x,
-        _ => unreachable!("only numbers are divided"),
     }
 }
 
@@ -113,7 +91,7 @@ fn undefined(x: Item, y: Item) -> bool {
     if let (Item::Long(a), Item::Long(b)) = (x, y) {
         return a == LONG_NULL || b == LONG_NULL || b == 0;
     }
-    let (a, b) = (as_float(x), as_float(y));
+    let (a, b) = (x.as_float(), y.as_float());
     a.is_nan() || b.is_nan() || b == 0.0
 }
 
@@ -126,7 +104,7 @@ fn floor_div(x: Item, y: Item, float_out: bool) -> QResult<Item> {
         let below = a % b != 0 && (a < 0) != (b < 0);
         return Ok(Item::Long(q - i64::from(below)));
     }
-    let q = floor_quotient(as_float(x), as_float(y))?;
+    let q = floor_quotient(x.as_float(), y.as_float())?;
     Ok(if float_out {
         Item::Float(q)
     } else {
@@ -146,9 +124,9 @@ fn floor_mod(x: Item, y: Item, float_out: bool) -> QResult<Item> {
             rem
         }));
     }
-    let divisor = as_float(y);
-    floor_quotient(as_float(x), divisor)?;
-    let rem = as_float(x) % divisor;
+    let divisor = y.as_float();
+    floor_quotient(x.as_float(), divisor)?;
+    let rem = x.as_float() % divisor;
     let shift = rem != 0.0 && (rem < 0.0) != (divisor < 0.0);
     // nothing of a finite dividend fits below an infinite divisor on its own side
     if divisor.is_infinite() && !shift {

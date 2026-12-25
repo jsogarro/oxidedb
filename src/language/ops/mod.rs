@@ -7,15 +7,17 @@ mod compare;
 mod drop;
 mod fill;
 pub(crate) mod find;
+mod flat;
 mod intdiv;
 mod join;
 mod matching;
 mod minmax;
 mod take;
 
+pub(super) use flat::Flat;
+
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
-use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
 
@@ -79,13 +81,6 @@ pub fn div(left: &Value, right: &Value) -> QResult<Value> {
 /// `x mod y`, atomic like the arithmetic verbs.
 pub fn modulo(left: &Value, right: &Value) -> QResult<Value> {
     limited(intdiv::modulo(left, right)?)
-}
-
-/// An operand that is not a general list.
-#[derive(Clone, Copy)]
-pub(super) enum Flat<'a> {
-    Atom(&'a Atom),
-    Col(&'a Column),
 }
 
 fn elements(c: &Column) -> Vec<Value> {
