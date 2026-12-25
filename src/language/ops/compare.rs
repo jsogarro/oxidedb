@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 /// One comparable element. Longs stay exact; a float on either side makes both floats.
 #[derive(Clone, Copy)]
-enum Item {
+pub(super) enum Item {
     Long(i64),
     Float(f64),
     Char(char),
@@ -24,7 +24,7 @@ enum Item {
 
 /// Only elements of the same kind compare (bool, long and float are all numbers).
 #[derive(PartialEq)]
-enum Kind {
+pub(super) enum Kind {
     Number,
     Char,
     Sym,
@@ -41,7 +41,7 @@ fn item(a: &Atom) -> QResult<Item> {
     }
 }
 
-fn kind(f: &Flat) -> QResult<Kind> {
+pub(super) fn kind(f: &Flat) -> QResult<Kind> {
     Ok(match f {
         Flat::Atom(a) => match item(a)? {
             Item::Long(_) | Item::Float(_) => Kind::Number,
@@ -55,7 +55,7 @@ fn kind(f: &Flat) -> QResult<Kind> {
 }
 
 /// Element `i` of an operand; an atom is the same element at every `i`.
-fn at(f: &Flat, i: usize) -> QResult<Item> {
+pub(super) fn at(f: &Flat, i: usize) -> QResult<Item> {
     match f {
         Flat::Atom(a) => item(a),
         Flat::Col(Column::Bool(v)) => Ok(Item::Long(i64::from(v[i]))),
@@ -67,7 +67,7 @@ fn at(f: &Flat, i: usize) -> QResult<Item> {
 }
 
 /// Order two elements of the same kind (the caller has checked the kinds).
-fn order(a: Item, b: Item) -> Ordering {
+pub(super) fn order(a: Item, b: Item) -> Ordering {
     match (a, b) {
         (Item::Long(x), Item::Long(y)) => x.cmp(&y),
         (Item::Float(x), Item::Float(y)) => float_order(x, y),
@@ -98,7 +98,7 @@ pub fn dyad(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
     atomic(verb, left, right, flat)
 }
 
-fn len(f: &Flat) -> Option<usize> {
+pub(super) fn len(f: &Flat) -> Option<usize> {
     match f {
         Flat::Atom(_) => None,
         Flat::Col(c) => Some(c.len()),
@@ -110,12 +110,19 @@ fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
         return Err(QError::Type);
     }
     let cmp = |i| Ok(holds(verb, order(at(&left, i)?, at(&right, i)?)));
-    let n = match (len(&left), len(&right)) {
-        (None, None) => return cmp(0).map(|t| Value::Atom(Atom::Boolean(t))),
-        (Some(n), None) | (None, Some(n)) => n,
-        (Some(n), Some(m)) if n == m => n,
-        (Some(_), Some(_)) => return Err(QError::Length),
+    let Some(n) = count(&left, &right)? else {
+        return cmp(0).map(|t| Value::Atom(Atom::Boolean(t)));
     };
     let out = (0..n).map(cmp).collect::<QResult<_>>()?;
     Ok(Value::Vector(Rc::new(Column::Bool(out))))
+}
+
+/// Result length of two operands: `None` for two atoms, a scalar side takes the other's length.
+pub(super) fn count(left: &Flat, right: &Flat) -> QResult<Option<usize>> {
+    match (len(left), len(right)) {
+        (None, None) => Ok(None),
+        (Some(n), None) | (None, Some(n)) => Ok(Some(n)),
+        (Some(n), Some(m)) if n == m => Ok(Some(n)),
+        (Some(_), Some(_)) => Err(QError::Length),
+    }
 }
