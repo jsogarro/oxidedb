@@ -63,6 +63,8 @@ fn cut_into_pieces_past_the_cap_is_refused_before_building() {
 fn indexing_a_list_into_a_list_past_the_cap_is_refused_before_building() {
     refused_small(&["l:1,`a", "i:9000000#0 1"], "l i", is_limit);
     refused_small(&["l:1,`a", "i:9000000#0 1"], "l@i", is_limit);
+    refused_small(&["l:((1;`a);2)", "i:9000000#0 1"], "l[0;i]", is_limit);
+    refused_small(&["l:(til 10;til 10)", "i:2000000#0"], "l[0 1;i]", is_limit);
 }
 
 /// Results that stay simple vectors have the element cap, not the list cap: the early check

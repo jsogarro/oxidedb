@@ -223,6 +223,18 @@ fn non_empty_general_list_index_before_last_position_is_type() {
 }
 
 #[test]
+fn depth_index_with_leading_atom_uses_the_vector_cap_like_single_index() {
+    let r = big(vec!["count (til 10;1)[0;2000000#0]"]);
+    assert_eq!(r, Ok("2000000".into()));
+    let r2 = big(vec!["count (til 10;1)[0][2000000#0]"]);
+    assert_eq!(r2, Ok("2000000".into()));
+    let r3 = big(vec!["count ((til 10;1);2)[0;0;2000000#0]"]);
+    assert_eq!(r3, Ok("2000000".into()));
+    let r4 = big(vec!["count ((1;`a);2)[0;2000000#0]"]);
+    assert_eq!(r4, Ok("2000000".into()));
+}
+
+#[test]
 fn depth_index_within_the_cap_still_works_on_wide_lists() {
     let r = big(vec![
         "m:(150000#1),150000#`a",

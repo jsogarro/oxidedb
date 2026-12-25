@@ -14,11 +14,25 @@ use std::rc::Rc;
 /// checked against the nesting and size caps: repeated positions share one item many times, and
 /// a nested index adds its depth to the result's.
 pub fn apply(f: &Value, args: &[Value]) -> QResult<Value> {
-    match (f, args) {
+    let mut target = Cow::Borrowed(f);
+    let mut rest = args;
+    // Leading atom indexes drill one item at a time without building a list, so `l[0;j]`
+    // reaches the same single-index path (and vector cap) as `l[0][j]`.
+    while let [i @ Value::Atom(_), tail @ ..] = rest {
+        if tail.is_empty() {
+            break;
+        }
+        if !matches!(*target, Value::List(_)) {
+            return Err(QError::Type);
+        }
+        target = Cow::Owned(index(&target, i)?);
+        rest = tail;
+    }
+    match (&*target, rest) {
         (Value::Atom(_), _) => Err(QError::Type),
-        (_, []) => Ok(f.clone()),
+        (_, []) => Ok(target.into_owned()),
         (_, [i]) => {
-            let out = index(f, i)?;
+            let out = index(&target, i)?;
             if matches!(out, Value::List(_)) {
                 out.check_nesting(0)?;
             }
@@ -34,11 +48,11 @@ pub fn apply(f: &Value, args: &[Value]) -> QResult<Value> {
                 Value::Vector(c) => c.len() as u64,
                 Value::List(_) => i.logical_size(),
             };
-            let cells = args.iter().fold(1u64, |n, i| n.saturating_mul(width(i)));
+            let cells = rest.iter().fold(1u64, |n, i| n.saturating_mul(width(i)));
             if cells > MAX_LOGICAL_ITEMS as u64 {
                 return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
             }
-            let out = at_depth(f, args)?;
+            let out = at_depth(&target, rest)?;
             if matches!(out, Value::List(_)) {
                 out.check_nesting(0)?;
             }
