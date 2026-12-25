@@ -1,5 +1,6 @@
 //! `n#x`: the first `n` items of `x`, cycling past the end; a negative `n`
-//! takes from the end. An atom repeats, and an empty list gives nulls.
+//! takes from the end. An atom repeats, an empty vector gives typed nulls and
+//! `()` gives `()` items.
 
 use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
