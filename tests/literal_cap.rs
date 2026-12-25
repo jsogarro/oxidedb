@@ -29,7 +29,8 @@ fn refused(kind: &str, line: String) {
 #[test]
 fn literal_vectors_past_the_cap_are_domain() {
     // Run sequentially so the five 10M-element sources are not live in memory together.
-    let cases: [(&str, fn() -> String); 5] = [
+    type Case = (&'static str, fn() -> String);
+    let cases: [Case; 5] = [
         ("long", || format!("count {}", vec!["1"; OVER].join(" "))),
         ("float", || format!("count {}", vec!["1.5"; OVER].join(" "))),
         ("string", || format!("count \"{}\"", "a".repeat(OVER))),
