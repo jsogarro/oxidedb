@@ -104,47 +104,49 @@ fn index(f: &Value, i: &Value) -> QResult<Value> {
     index_with_null(f, i, &mut None)
 }
 
-/// Indexes `f` by `i`, building the out-of-range null of a general list at most once per call
-/// so repeated out-of-range positions share one `Rc` instead of copying per position.
-fn index_with_null(f: &Value, i: &Value, null: &mut Option<Value>) -> QResult<Value> {
-    match i {
-        Value::Atom(a) => {
-            let n = usize::try_from(position(a)?).unwrap_or(usize::MAX);
-            Ok(match f {
-                Value::Vector(c) => Value::Atom(c.get(n)),
+/// Indexes `target` by `idx`, building the out-of-range null of a general list at most once per
+/// call so repeated out-of-range positions share one `Rc` instead of copying per position.
+fn index_with_null(target: &Value, idx: &Value, null: &mut Option<Value>) -> QResult<Value> {
+    match idx {
+        Value::Atom(atom) => {
+            let pos = usize::try_from(position(atom)?).unwrap_or(usize::MAX);
+            Ok(match target {
+                Value::Vector(col) => Value::Atom(col.get(pos)),
                 Value::List(items) => items
-                    .get(n)
+                    .get(pos)
                     .cloned()
                     .unwrap_or_else(|| null.get_or_insert_with(|| null_like(items)).clone()),
                 Value::Atom(_) => unreachable!("atoms are rejected before indexing"),
             })
         }
-        Value::Vector(c) => {
-            let idx: Cow<[i64]> = match &**c {
-                Column::Long(v) => Cow::Borrowed(v),
-                Column::Bool(v) => Cow::Owned(v.iter().map(|&b| i64::from(b)).collect()),
+        Value::Vector(col) => {
+            let positions: Cow<[i64]> = match &**col {
+                Column::Long(vals) => Cow::Borrowed(vals),
+                Column::Bool(vals) => Cow::Owned(vals.iter().map(|&b| i64::from(b)).collect()),
                 _ => return Err(QError::Type),
             };
-            Ok(match f {
-                Value::Vector(c) => Value::Vector(Rc::new(c.index(&idx))),
+            Ok(match target {
+                Value::Vector(col) => Value::Vector(Rc::new(col.index(&positions))),
                 Value::List(items) => {
                     // an out-of-range position gives the first item's null, an atom of its type
-                    let pick = |&k: &i64| {
-                        usize::try_from(k)
+                    let pick = |&pos: &i64| {
+                        usize::try_from(pos)
                             .ok()
-                            .and_then(|k| items.get(k))
+                            .and_then(|pos| items.get(pos))
                             .or(items.first())
                     };
-                    Value::check_len_before_build(idx.len(), || {
-                        idx.iter().all(|k| matches!(pick(k), Some(Value::Atom(_))))
-                            && Value::items_are_simple(idx.iter().filter_map(pick))
+                    Value::check_len_before_build(positions.len(), || {
+                        positions
+                            .iter()
+                            .all(|pos| matches!(pick(pos), Some(Value::Atom(_))))
+                            && Value::items_are_simple(positions.iter().filter_map(pick))
                     })?;
-                    let out = idx
+                    let out = positions
                         .iter()
-                        .map(|&k| {
-                            usize::try_from(k)
+                        .map(|&pos| {
+                            usize::try_from(pos)
                                 .ok()
-                                .and_then(|k| items.get(k))
+                                .and_then(|pos| items.get(pos))
                                 .cloned()
                                 .unwrap_or_else(|| {
                                     null.get_or_insert_with(|| null_like(items)).clone()
@@ -157,7 +159,7 @@ fn index_with_null(f: &Value, i: &Value, null: &mut Option<Value>) -> QResult<Va
             })
         }
         Value::List(items) => {
-            let out = items.iter().map(|x| index_with_null(f, x, null));
+            let out = items.iter().map(|item| index_with_null(target, item, null));
             Ok(Value::from_items(out.collect::<QResult<_>>()?))
         }
     }
