@@ -138,12 +138,8 @@ fn index_with_null(target: &Value, idx: &Value, null: &mut Option<Value>) -> QRe
                 Value::Vector(col) => Value::vector(col.index(&positions)),
                 Value::List(items) => {
                     // an out-of-range position gives the first item's null, an atom of its type
-                    let pick = |&pos: &i64| {
-                        usize::try_from(pos)
-                            .ok()
-                            .and_then(|pos| items.get(pos))
-                            .or(items.first())
-                    };
+                    let at = |&pos: &i64| usize::try_from(pos).ok().and_then(|pos| items.get(pos));
+                    let pick = |pos: &i64| at(pos).or(items.first());
                     Value::check_len_before_build(positions.len(), || {
                         positions
                             .iter()
@@ -152,14 +148,10 @@ fn index_with_null(target: &Value, idx: &Value, null: &mut Option<Value>) -> QRe
                     })?;
                     let out = positions
                         .iter()
-                        .map(|&pos| {
-                            usize::try_from(pos)
-                                .ok()
-                                .and_then(|pos| items.get(pos))
-                                .cloned()
-                                .unwrap_or_else(|| {
-                                    null.get_or_insert_with(|| null_like(items)).clone()
-                                })
+                        .map(|pos| {
+                            at(pos).cloned().unwrap_or_else(|| {
+                                null.get_or_insert_with(|| null_like(items)).clone()
+                            })
                         })
                         .collect();
                     Value::from_items(out)
