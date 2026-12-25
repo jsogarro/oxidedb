@@ -130,11 +130,6 @@ impl Repl {
         }
     }
 
-    /// Piped stdin bypasses the line editor so output never depends on `TERM`.
-    fn run_piped(&mut self) -> Result<()> {
-        self.run_piped_from(io::stdin().lock())
-    }
-
     /// Reads piped input line by line from `reader`: invalid UTF-8 is a per-line error and
     /// the session continues; any underlying read error aborts the session.
     pub fn run_piped_from<R: BufRead>(&mut self, mut reader: R) -> Result<()> {
@@ -171,7 +166,8 @@ impl Repl {
 
     pub fn run(&mut self) -> Result<()> {
         if !io::stdin().is_terminal() {
-            return self.run_piped();
+            // Piped stdin bypasses the line editor so output never depends on `TERM`.
+            return self.run_piped_from(io::stdin().lock());
         }
         let history = Self::history_path();
         if let Some(p) = &history {
