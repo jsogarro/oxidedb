@@ -3,7 +3,7 @@ use crate::language::interpreter::Interpreter;
 use crate::types::value::Value;
 use anyhow::{Context, Result};
 use rustyline::{error::ReadlineError, DefaultEditor};
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::{ffi::OsString, fmt, fs, path::PathBuf};
 
 /// Stack for the interpreter thread. `eval` and the AST drop recurse once per node and the
@@ -85,7 +85,48 @@ impl Repl {
             .map(|h| PathBuf::from(h).join(".oxidedb_history"))
     }
 
+    /// Runs one input line; `Ok(false)` ends the session (exit command or closed stdout).
+    fn handle_line(&mut self, raw: &str, record_history: bool) -> Result<bool> {
+        let line = raw.trim();
+        if line.is_empty() {
+            return Ok(true);
+        }
+        if line == "exit" || line == "quit" || is_exit_line(line) {
+            say("Goodbye!")?;
+            return Ok(false);
+        }
+        if record_history {
+            let _ = self.editor.add_history_entry(line);
+        }
+        match self.eval_line(line) {
+            Ok(Some(result)) => say(result),
+            Ok(None) => Ok(true),
+            Err(e) => {
+                warn(e);
+                Ok(true)
+            }
+        }
+    }
+
+    /// Piped stdin bypasses the line editor so output never depends on `TERM`.
+    fn run_piped(&mut self) -> Result<()> {
+        for raw in io::stdin().lock().lines() {
+            let Ok(raw) = raw else {
+                say("Goodbye!")?;
+                return Ok(());
+            };
+            if !self.handle_line(&raw, false)? {
+                return Ok(());
+            }
+        }
+        say("Goodbye!")?;
+        Ok(())
+    }
+
     pub fn run(&mut self) -> Result<()> {
+        if !io::stdin().is_terminal() {
+            return self.run_piped();
+        }
         let history = Self::history_path();
         if let Some(p) = &history {
             let _ = self.editor.load_history(p); // missing file is fine
@@ -93,26 +134,8 @@ impl Repl {
         loop {
             match self.editor.readline("oxidedb> ") {
                 Ok(line) => {
-                    let line = line.trim();
-                    if line.is_empty() {
-                        continue;
-                    }
-
-                    if line == "exit" || line == "quit" || is_exit_line(line) {
-                        say("Goodbye!")?;
+                    if !self.handle_line(&line, true)? {
                         break;
-                    }
-
-                    let _ = self.editor.add_history_entry(line);
-
-                    match self.eval_line(line) {
-                        Ok(Some(result)) => {
-                            if !say(result)? {
-                                break;
-                            }
-                        }
-                        Ok(None) => {}
-                        Err(e) => warn(e),
                     }
                 }
                 // Ctrl-C cancels the current line; the session continues.

@@ -109,3 +109,32 @@ fn repl_errors_go_to_stderr_results_to_stdout() {
     assert!(!home.join(".oxidedb_history").exists());
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn repl_piped_stdin_under_dumb_term_omits_prompt() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_oxidedb"))
+        .env("TERM", "dumb")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"\n1+1\n   \n2*3\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(!stdout.contains("oxidedb>"), "stdout: {stdout}");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert!(lines.contains(&"2"), "stdout: {stdout}");
+    assert!(lines.contains(&"6"), "stdout: {stdout}");
+    assert_eq!(lines.last(), Some(&"Goodbye!"), "stdout: {stdout}");
+}
