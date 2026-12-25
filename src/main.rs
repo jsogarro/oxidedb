@@ -1,6 +1,6 @@
 use anyhow::Result;
 use colored::*;
-use oxidedb::repl::{on_interpreter_thread, say, Repl};
+use oxidedb::repl::{on_interpreter_thread, say, warn, Repl};
 use std::env;
 
 fn main() -> Result<()> {
@@ -14,11 +14,11 @@ fn run() -> Result<()> {
         // File execution mode
         let filename = &args[1];
         // Banner goes to stderr so stdout carries only results.
-        eprintln!("{} {}", "OxideDB - Executing".green().bold(), filename);
+        warn(format!("{} {}", "OxideDB - Executing".green().bold(), filename));
 
         let mut repl = Repl::new();
         if let Err(e) = repl.run_file(filename) {
-            eprintln!("{e:#}");
+            warn(format!("{e:#}"));
             std::process::exit(1);
         }
         Ok(())

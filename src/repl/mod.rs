@@ -35,6 +35,12 @@ pub fn say(line: impl fmt::Display) -> Result<bool> {
     }
 }
 
+/// Prints one diagnostic line to stderr. A reader that has gone away, or any other write
+/// failure, loses the line: there is nowhere left to report it, and `eprintln!` would panic.
+pub fn warn(line: impl fmt::Display) {
+    let _ = writeln!(io::stderr().lock(), "{line}");
+}
+
 /// The `\\` command ends a session (interactive or script): `\\` alone or followed by
 /// whitespace and anything (as in q). Glued text (`\\ls`) is a q system command instead.
 fn is_exit_line(line: &str) -> bool {
@@ -106,7 +112,7 @@ impl Repl {
                             }
                         }
                         Ok(None) => {}
-                        Err(e) => eprintln!("{}", e),
+                        Err(e) => warn(e),
                     }
                 }
                 // Ctrl-C cancels the current line; the session continues.
