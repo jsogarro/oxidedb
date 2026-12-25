@@ -162,3 +162,11 @@ fn amend_borrows_the_index_and_the_source() {
 fn scalar_list_amend_builds_no_position_table() {
     bounded(&["l:(`a),til 899999", "i:til 900000"], "l[i]:7", "", 32);
 }
+
+/// A cast to the column's own type shares the column instead of copying it.
+#[test]
+fn identity_cast_shares_the_column() {
+    bounded(&["x:til 3000000"], "y:`long$x", "", 1);
+    bounded(&["x:`float$til 3000000"], "y:`float$x", "", 1);
+    bounded(&["x:3000000#1b"], "y:`boolean$x", "", 1);
+}

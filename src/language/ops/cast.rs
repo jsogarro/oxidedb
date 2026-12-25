@@ -34,7 +34,7 @@ pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
 fn cast(target: Target, v: &Value) -> QResult<Value> {
     match v {
         Value::Atom(a) => convert(target, a).map(Value::Atom),
-        Value::Vector(c) => convert_column(target, c).map(|c| Value::Vector(Rc::new(c))),
+        Value::Vector(c) => convert_column(target, c).map(Value::Vector),
         // q gives the typed empty list for `()`
         Value::List(items) if items.is_empty() => Ok(Value::Vector(Rc::new(empty(target)))),
         Value::List(items) => items
@@ -53,15 +53,17 @@ fn empty(target: Target) -> Column {
     }
 }
 
-/// The same conversions as [`convert`], over the column without an atom per element. An empty
-/// column of any type gives the empty column of the target.
-fn convert_column(target: Target, c: &Column) -> QResult<Column> {
-    Ok(match (target, c) {
-        (Target::Boolean, Column::Bool(v)) => Column::Bool(v.clone()),
+/// The same conversions as [`convert`], over the column without an atom per element; a column
+/// already of the target type is shared. An empty column of any type gives the empty column of
+/// the target.
+fn convert_column(target: Target, c: &Rc<Column>) -> QResult<Rc<Column>> {
+    let column = match (target, &**c) {
+        (Target::Boolean, Column::Bool(_))
+        | (Target::Long, Column::Long(_))
+        | (Target::Float, Column::Float(_)) => return Ok(Rc::clone(c)),
         (Target::Boolean, Column::Long(v)) => Column::Bool(v.iter().map(|&n| n != 0).collect()),
         (Target::Boolean, Column::Float(v)) => Column::Bool(v.iter().map(|&x| x != 0.0).collect()),
         (Target::Long, Column::Bool(v)) => Column::Long(v.iter().map(|&b| i64::from(b)).collect()),
-        (Target::Long, Column::Long(v)) => Column::Long(v.clone()),
         (Target::Long, Column::Float(v)) => {
             Column::Long(v.iter().map(|&x| round_to_long(x)).collect())
         }
@@ -71,10 +73,10 @@ fn convert_column(target: Target, c: &Column) -> QResult<Column> {
         (Target::Float, Column::Long(v)) => {
             Column::Float(v.iter().map(|&n| long_to_float(n)).collect())
         }
-        (Target::Float, Column::Float(v)) => Column::Float(v.clone()),
         _ if c.is_empty() => empty(target),
         _ => return Err(QError::Nyi("cast".into())),
-    })
+    };
+    Ok(Rc::new(column))
 }
 
 fn convert(target: Target, a: &Atom) -> QResult<Atom> {
