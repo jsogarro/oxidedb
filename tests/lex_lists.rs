@@ -106,12 +106,17 @@ fn lex_lists_bool_vector() {
     );
     // a trailing identifier character means the literal is malformed
     assert_eq!(lex_err("1bb"), parse("invalid literal: 1b..."));
-    for src in ["102b", "10b1", "10bx", "12b", "10b_"] {
+    for src in ["102b", "10b1", "10bx", "12b"] {
         match lex_err(src) {
             QError::Parse(d) => assert!(d.starts_with("invalid literal"), "{src}: {d}"),
             e => panic!("{src}: {e:?}"),
         }
     }
+    // `_` is the drop verb, not part of the literal
+    assert_eq!(
+        lex("10b_"),
+        vec![Token::BoolList(vec![true, false]), Token::Underscore]
+    );
     assert_eq!(lex_err("102b"), parse("invalid literal: 102b..."));
 }
 

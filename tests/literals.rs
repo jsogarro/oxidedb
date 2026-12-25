@@ -132,7 +132,7 @@ fn long_infinity_is_clean_error() {
 
 #[test]
 fn malformed_null_literals_are_errors() {
-    for src in ["0Nd", "0nx", "0wx", "0Nx", "0N_", "0n1"] {
+    for src in ["0Nd", "0nx", "0wx", "0Nx", "0n1"] {
         assert!(lex_err(src).contains("invalid literal"), "{src}");
     }
 }

@@ -32,7 +32,6 @@ fn malformed_literals_from_the_issue_are_one_clear_error() {
     invalid("1ff", "1f");
     invalid("1e3e3", "1e3e");
     invalid("0x1", "0x");
-    invalid("1_000", "1_");
     invalid("1foo", "1f");
 }
 
@@ -101,7 +100,6 @@ fn bodies_with_a_sign_or_fraction_still_reject_a_bad_suffix() {
     invalid("-1.5b", "-1.5b");
     invalid(".5b", ".5b");
     invalid("1.b", "1.b");
-    invalid("1e3_", "1e3_");
     invalid("1f 2", "1f");
     assert_eq!(
         lex("1ex"),

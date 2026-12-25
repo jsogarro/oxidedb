@@ -3,6 +3,8 @@
 
 mod arith;
 mod compare;
+mod drop;
+mod fill;
 mod join;
 mod take;
 
@@ -39,6 +41,8 @@ fn dyad_unchecked(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
         | Verb::GreaterEqual => compare::dyad(verb, left, right),
         Verb::Take => take::dyad(left, right),
         Verb::Join => join::dyad(left, right),
+        Verb::Fill => fill::dyad(left, right),
+        Verb::Drop => drop::dyad(left, right),
         _ => Err(QError::Nyi(verb.symbol().into())),
     }
 }

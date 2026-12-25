@@ -1,4 +1,4 @@
-//! Tokens and parsing for `| & ~ ^ ? _`; their kernels stay `'nyi: <verb>`.
+//! Tokens and parsing for `| & ~ ^ ? _`; `| & ~ ?` have no kernel yet and stay `'nyi: <verb>`.
 use oxidedb::language::ast::{Expr, Verb};
 use oxidedb::language::lexer::Token;
 use oxidedb::{Interpreter, Lexer, Parser, QError};
@@ -27,14 +27,9 @@ fn each_verb_is_one_token_in_source_form() {
     for (src, token, _) in NEW {
         assert_eq!(lex(src), vec![token.clone()], "{src}");
         assert_eq!(token.to_string(), src);
-        // `1_2` is an invalid literal, tested below
-        let glued = if src == "_" {
-            "1 _2"
-        } else {
-            &format!("1{src}2")
-        };
+        let glued = format!("1{src}2");
         assert_eq!(
-            lex(glued),
+            lex(&glued),
             vec![Token::Integer(1), token.clone(), Token::Integer(2)],
             "{glued}"
         );
@@ -67,14 +62,20 @@ fn glued_underscore_still_continues_a_name() {
 }
 
 #[test]
-fn a_number_glued_to_an_underscore_is_still_an_invalid_literal() {
-    for (src, shown) in [("1_000", "1_"), ("1_2", "1_"), ("2_v", "2_")] {
-        assert_eq!(
-            Lexer::new(src).tokenize().unwrap_err(),
-            QError::parse(format!("invalid literal: {shown}...")),
-            "{src}"
-        );
-    }
+fn a_number_glued_to_an_underscore_is_a_number_then_the_verb() {
+    // q 4.1: `1_2` and `1_000` are the drop verb (a 'type error there), `2_v` drops from v
+    assert_eq!(
+        lex("1_000"),
+        vec![Token::Integer(1), Token::Underscore, Token::Integer(0)]
+    );
+    assert_eq!(
+        lex("2_v"),
+        vec![
+            Token::Integer(2),
+            Token::Underscore,
+            Token::Symbol("v".into())
+        ]
+    );
 }
 
 #[test]
@@ -91,15 +92,15 @@ fn each_verb_parses_to_its_own_dyadic_verb() {
 }
 
 #[test]
-fn each_dyad_is_nyi_with_its_own_message() {
-    for (src, _, _) in NEW {
-        let mut forms = vec![format!("1 {src} 2"), format!("1 2 {src} 3 4")];
-        if src != "_" {
-            // a glued `_` after a number is an invalid literal, tested above
-            forms.push(format!("1{src}2"));
-        }
-        for expr in forms {
-            assert_eq!(eval_err(&expr), QError::Nyi(src.into()), "{expr}");
+fn each_dyad_without_a_kernel_is_nyi_with_its_own_message() {
+    // `^` and `_` have kernels (tests/verbs_fill_drop.rs)
+    for (src, _, _) in NEW.iter().filter(|(src, ..)| !matches!(*src, "^" | "_")) {
+        for expr in [
+            format!("1 {src} 2"),
+            format!("1 2 {src} 3 4"),
+            format!("1{src}2"),
+        ] {
+            assert_eq!(eval_err(&expr), QError::Nyi((*src).into()), "{expr}");
         }
         assert_eq!(
             eval_err(&format!("1 {src} 2")).to_string(),
@@ -113,7 +114,6 @@ fn each_verb_in_a_chain_follows_right_to_left() {
     // the right operand is evaluated first, so its nyi surfaces first
     assert_eq!(eval_err("1 | 2 & 3"), QError::Nyi("&".into()));
     assert_eq!(eval_err("1 + 2 ~ 3"), QError::Nyi("~".into()));
-    assert_eq!(eval_err("(1 ^ 2) + 3"), QError::Nyi("^".into()));
 }
 
 #[test]
@@ -131,15 +131,6 @@ fn a_verb_where_a_noun_is_expected_is_nyi() {
             "(1+{src}"
         );
     }
-}
-
-#[test]
-fn drop_verb_with_names_is_nyi() {
-    // q 4.1: `v:1 2 3; v _ 1` is `1 3` and `2 _ v` is `,3`; O only tokenises the verb.
-    let mut i = Interpreter::new();
-    i.eval_line("v:1 2 3").unwrap();
-    assert_eq!(i.eval_line("v _ 1").unwrap_err(), QError::Nyi("_".into()));
-    assert_eq!(i.eval_line("2 _ v").unwrap_err(), QError::Nyi("_".into()));
 }
 
 #[test]
