@@ -14,6 +14,7 @@ cargo run -- book/examples/filename.o
 - `01-atoms-and-arithmetic.o` - Basic atoms and arithmetic operations
 - `02-variables-and-assignment.o` - Variable assignment and usage
 - `03-vectors-and-lists.o` - Vector literals (longs, floats, booleans, symbols, strings), arithmetic on vectors, and general lists
+- `04-operators-and-keywords.o` - Match, `not` and `null`, the list keywords, aggregates, `|` `&` `^` `_`, find and the set keywords, sorting, depth indexing, casts and `div` and `mod`
 
 ## File Format
 

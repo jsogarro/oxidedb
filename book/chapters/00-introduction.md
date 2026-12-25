@@ -22,7 +22,7 @@ OxideDB provides an interactive environment where you can:
 - Execute O expressions immediately
 - Define variables and reuse their values
 
-Vector literals, general lists (`(1;`a)`), vector arithmetic, comparisons, `til`, `count`, `neg`, `enlist`, indexing, take (`#`) and join (`,`) work (Chapter 3). Tables and queries are still to come.
+Vector literals, general lists (`(1;`a)`), vector arithmetic, comparisons, `til`, `count`, `neg`, `enlist`, indexing, take (`#`) and join (`,`) work (Chapter 3). Chapter 4 adds match, the list keywords (`first`, `where`, `sum`, `asc`, `distinct` and others), `|` `&` `^` `_` `?` and `@`, `string` and casts, and `div` and `mod`. Tables and queries are still to come.
 
 ## Getting Started
 

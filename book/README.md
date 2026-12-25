@@ -8,12 +8,13 @@ A comprehensive guide to the O programming language and OxideDB database system.
 - [Chapter 1: Atoms and Basic Arithmetic](chapters/01-atoms-and-arithmetic.md)
 - [Chapter 2: Variables and Assignment](chapters/02-variables-and-assignment.md)
 - [Chapter 3: Vectors and Lists](chapters/03-vectors-and-lists.md)
+- [Chapter 4: Operators and Core Keywords](chapters/04-operators-and-keywords.md)
 
 ### Coming Soon
 
-- Chapter 4: Dictionaries and Tables  
-- Chapter 5: Functions and Control Flow
-- Chapter 6: Advanced Operations
+- Chapter 5: Dictionaries and Tables  
+- Chapter 6: Functions and Control Flow
+- Chapter 7: Advanced Operations
 
 ## About This Book
 

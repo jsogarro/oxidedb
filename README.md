@@ -107,13 +107,13 @@ Phase 1 of the O language implementation is **complete** with a fully functional
 - ✅ Comparison verbs in the language (`= <> < <= > >=`, giving booleans and boolean vectors)
 - ⏳ Type-preserving operations
 
-#### Phase 3: Dictionaries and Tables (book Chapter 4)
+#### Phase 3: Dictionaries and Tables (book Chapter 5)
 - ⏳ Dictionary implementation
 - ⏳ Table as collection of named columns
 - ⏳ Basic table operations (select, update, insert)
 - ⏳ Simple queries
 
-#### Phase 4: Functions and Control Flow (book Chapter 5)
+#### Phase 4: Functions and Control Flow (book Chapter 6)
 - ⏳ Function definition and application
 - ⏳ Conditionals and loops
 - ⏳ Error handling
