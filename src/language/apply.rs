@@ -42,16 +42,25 @@ pub fn apply(f: &Value, args: &[Value]) -> QResult<Value> {
         // q gives `'type`, not `'rank`, for an index past the depth of the data
         (Value::Vector(_), _) => Err(QError::Type),
         (Value::List(_), _) => {
-            // Each index spreads the result, so the product bounds it; fail before building
-            // `n * m` items.
+            // Each index spreads the result; check the running product at each position and stop
+            // at an empty index so a trailing empty index cannot hide the cells built before it,
+            // while a leading empty index builds nothing.
             let width = |i: &Value| match i {
                 Value::Atom(_) => 1,
                 Value::Vector(c) => c.len() as u64,
+                Value::List(l) if l.is_empty() => 0,
                 Value::List(_) => i.logical_size(),
             };
-            let cells = rest.iter().fold(1u64, |n, i| n.saturating_mul(width(i)));
-            if cells > MAX_LOGICAL_ITEMS as u64 {
-                return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+            let mut cells = 1u64;
+            for i in rest {
+                let w = width(i);
+                if w == 0 {
+                    break;
+                }
+                cells = cells.saturating_mul(w);
+                if cells > MAX_LOGICAL_ITEMS as u64 {
+                    return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+                }
             }
             let out = at_depth(&target, rest)?;
             if matches!(out, Value::List(_)) {

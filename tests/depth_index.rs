@@ -243,3 +243,22 @@ fn depth_index_within_the_cap_still_works_on_wide_lists() {
     ]);
     assert_eq!(r, Ok("3".into()));
 }
+
+#[test]
+fn depth_index_with_empty_index_within_cap_and_leading_empty() {
+    let r = big(vec![
+        "m:((1 2;3 4);(5 6;7 8))",
+        "count m[900#0;900#0;0#0]",
+    ]);
+    assert_eq!(r, Ok("900".into()));
+    let r2 = big(vec![
+        "m:((1 2;3 4);(5 6;7 8))",
+        "m[0#0;900000#0;900000#0]~()",
+    ]);
+    assert_eq!(r2, Ok("1b".into()));
+    let r3 = big(vec![
+        "m:((1 2;3 4);(5 6;7 8))",
+        "m[();900000#0;900000#0]~()",
+    ]);
+    assert_eq!(r3, Ok("1b".into()));
+}

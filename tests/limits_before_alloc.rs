@@ -133,3 +133,44 @@ fn string_of_a_general_list_stops_at_the_cap_while_building() {
         16 << 20,
     );
 }
+
+/// A trailing empty index must not zero out the depth-index size pre-check for the prefix built
+/// before it; a leading empty index returns empty without building anything.
+#[test]
+fn depth_index_with_trailing_empty_index_is_refused_before_building() {
+    refused_under(
+        &["m:((1 2;3 4);(5 6;7 8))"],
+        "count m[3000#0;3000#0;0#0]",
+        is_limit,
+        16 << 20,
+    );
+    refused_under(
+        &["m:((1 2;3 4);(5 6;7 8))", "i:900000#0"],
+        "count m[i;i;0#0]",
+        is_limit,
+        16 << 20,
+    );
+    refused_under(
+        &["m:((1 2;3 4);(5 6;7 8))", "i:900000#0"],
+        "count m[i;i;()]",
+        is_limit,
+        16 << 20,
+    );
+}
+
+#[test]
+fn depth_index_with_leading_empty_index_returns_empty_without_building() {
+    let (result, peak) = run(
+        &["m:((1 2;3 4);(5 6;7 8))"],
+        "m[0#0;900000#0;900000#0]~()",
+    );
+    assert_eq!(result.as_deref(), Ok("1b"));
+    assert!(peak < (32 << 20), "0#0 peak {} MB", peak >> 20);
+
+    let (result, peak) = run(
+        &["m:((1 2;3 4);(5 6;7 8))"],
+        "m[();900000#0;900000#0]~()",
+    );
+    assert_eq!(result.as_deref(), Ok("1b"));
+    assert!(peak < (32 << 20), "() peak {} MB", peak >> 20);
+}
