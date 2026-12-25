@@ -115,3 +115,21 @@ fn out_of_range_list_index_shares_its_null() {
         in_peak >> 10
     );
 }
+
+/// `string` on a general list shares the running logical-size total with vectors across nesting,
+/// stopping as soon as the cap is passed instead of converting every item first.
+#[test]
+fn string_of_a_general_list_stops_at_the_cap_while_building() {
+    refused_under(
+        &["s:`$5000#\"x\"", "l:(2000#s),1"],
+        "count string l",
+        is_limit,
+        16 << 20,
+    );
+    refused_under(
+        &["s:`$5000#\"x\"", "v:150#s", "n:(v;v;v;v;v;v;v;v;v;v)"],
+        "count string n",
+        is_limit,
+        16 << 20,
+    );
+}

@@ -5,9 +5,10 @@
 use super::flat::long_to_float;
 use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
-use crate::types::column::Column;
+use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::sym::Sym;
 use crate::types::value::{Value, MAX_LOGICAL_ITEMS};
+use std::borrow::Cow;
 use std::rc::Rc;
 
 #[derive(Clone, Copy)]
@@ -130,46 +131,77 @@ fn symbol_from_string(v: &Value) -> QResult<Value> {
     Ok(Value::Vector(Rc::new(Column::Sym(syms))))
 }
 
-/// `string x`: an atom gives its text as a char vector, a vector or list a list of the
-/// strings of its items.
+/// `string x`: an atom gives its text as a char vector (capped at `MAX_ELEMS`), a vector or
+/// list a list of the strings of its items (stopping as soon as the logical size passes
+/// `MAX_LOGICAL_ITEMS`).
 pub fn string(v: &Value) -> QResult<Value> {
+    if let Value::Atom(a) = v {
+        return atom_string(a, None);
+    }
+    let mut total = 0u64;
+    let out = string_nested(v, &mut total)?;
+    out.check_nesting(0)?;
+    Ok(out)
+}
+
+fn string_nested(v: &Value, total: &mut u64) -> QResult<Value> {
     match v {
-        Value::Atom(a) => Ok(chars(&atom_text(a))),
+        Value::Atom(a) => atom_string(a, Some(total)),
         Value::Vector(c) => {
-            Value::check_len_before_build(c.len(), || false)?;
-            // the list's size is the length of its strings, known only as they are built
-            let mut total = 1u64;
+            add_size(total, 1)?;
+            if total.saturating_add(c.len() as u64) > MAX_LOGICAL_ITEMS as u64 {
+                return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+            }
             let mut items = Vec::new();
             for i in 0..c.len() {
-                let text: Vec<char> = atom_text(&c.get(i)).chars().collect();
-                total += text.len().max(1) as u64;
-                if total > MAX_LOGICAL_ITEMS as u64 {
-                    return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
-                }
-                items.push(Value::Vector(Rc::new(Column::Char(text))));
+                items.push(atom_string(&c.get(i), Some(total))?);
             }
-            Value::list_checked(items)
+            Ok(Value::List(Rc::new(items)))
         }
-        Value::List(items) => {
-            Value::list_checked(items.iter().map(string).collect::<QResult<_>>()?)
+        Value::List(list) => {
+            add_size(total, 1)?;
+            if total.saturating_add(list.len() as u64) > MAX_LOGICAL_ITEMS as u64 {
+                return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+            }
+            let mut items = Vec::new();
+            for x in list.iter() {
+                items.push(string_nested(x, total)?);
+            }
+            Ok(Value::List(Rc::new(items)))
         }
     }
 }
 
-fn chars(s: &str) -> Value {
-    Value::Vector(Rc::new(Column::Char(s.chars().collect())))
+fn add_size(total: &mut u64, n: u64) -> QResult<()> {
+    *total = total.saturating_add(n);
+    if *total > MAX_LOGICAL_ITEMS as u64 {
+        return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+    }
+    Ok(())
+}
+
+fn atom_string(a: &Atom, total: Option<&mut u64>) -> QResult<Value> {
+    let s = atom_text(a);
+    let len = s.chars().count();
+    checked_len(index_as_long(len))?;
+    if let Some(total) = total {
+        add_size(total, (len as u64).max(1))?;
+    }
+    let mut chars = Vec::with_capacity(len);
+    chars.extend(s.chars());
+    Ok(Value::Vector(Rc::new(Column::Char(chars))))
 }
 
 /// The text of an atom as q's `string` gives it: nulls are empty, floats print in the
 /// console's seven digits without the `f` suffix.
-fn atom_text(a: &Atom) -> String {
+fn atom_text(a: &Atom) -> Cow<'static, str> {
     match a {
-        Atom::Character(c) => c.to_string(),
-        Atom::Boolean(b) => u8::from(*b).to_string(),
-        Atom::Symbol(s) => s.as_str().to_string(),
-        _ if a.is_null() => String::new(),
-        Atom::Float(x) if x.is_infinite() => format!("{}0w", if *x < 0.0 { "-" } else { "" }),
-        Atom::Float(x) => crate::types::atom::float_digits(*x).0,
-        _ => a.to_string(),
+        Atom::Character(c) => Cow::Owned(c.to_string()),
+        Atom::Boolean(b) => Cow::Borrowed(if *b { "1" } else { "0" }),
+        Atom::Symbol(s) => Cow::Borrowed(s.as_str()),
+        _ if a.is_null() => Cow::Borrowed(""),
+        Atom::Float(x) if x.is_infinite() => Cow::Borrowed(if *x < 0.0 { "-0w" } else { "0w" }),
+        Atom::Float(x) => Cow::Owned(crate::types::atom::float_digits(*x).0),
+        _ => Cow::Owned(a.to_string()),
     }
 }

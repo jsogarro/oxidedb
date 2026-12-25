@@ -2,7 +2,11 @@
 //! Every expected value is a row of the issue or of its verification comment, or was run in
 //! q 4.1; where O differs from q on purpose the test says so.
 
-use oxidedb::Interpreter;
+use oxidedb::types::atom::Atom;
+use oxidedb::types::column::MAX_ELEMS;
+use oxidedb::types::sym::Sym;
+use oxidedb::types::value::Value;
+use oxidedb::{Interpreter, QError};
 
 fn run(src: &str) -> String {
     match Interpreter::new().eval_line(src) {
@@ -67,6 +71,21 @@ fn string_of_nothing_is_the_empty_list() {
 fn string_of_a_big_vector_hits_the_list_cap() {
     // the result is a general list of a million items, past `MAX_LOGICAL_ITEMS`
     assert!(run("string til 1000001").starts_with("'limit"));
+}
+
+#[test]
+fn string_of_a_symbol_atom_obeys_max_elems() {
+    let mut i = Interpreter::new();
+    let over = Value::Atom(Atom::Symbol(Sym::intern(&"x".repeat(MAX_ELEMS + 1))));
+    i.set("over", over);
+    assert_eq!(i.eval_line("count string over"), Err(QError::Domain));
+
+    let at_cap = Value::Atom(Atom::Symbol(Sym::intern(&"x".repeat(MAX_ELEMS))));
+    i.set("at_cap", at_cap);
+    assert_eq!(
+        i.eval_line("count string at_cap"),
+        Ok(Some(Value::Atom(Atom::Integer(MAX_ELEMS as i64))))
+    );
 }
 
 #[test]
