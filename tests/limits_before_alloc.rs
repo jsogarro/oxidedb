@@ -160,17 +160,11 @@ fn depth_index_with_trailing_empty_index_is_refused_before_building() {
 
 #[test]
 fn depth_index_with_leading_empty_index_returns_empty_without_building() {
-    let (result, peak) = run(
-        &["m:((1 2;3 4);(5 6;7 8))"],
-        "m[0#0;900000#0;900000#0]~()",
-    );
+    let (result, peak) = run(&["m:((1 2;3 4);(5 6;7 8))"], "m[0#0;900000#0;900000#0]~()");
     assert_eq!(result.as_deref(), Ok("1b"));
     assert!(peak < (32 << 20), "0#0 peak {} MB", peak >> 20);
 
-    let (result, peak) = run(
-        &["m:((1 2;3 4);(5 6;7 8))"],
-        "m[();900000#0;900000#0]~()",
-    );
+    let (result, peak) = run(&["m:((1 2;3 4);(5 6;7 8))"], "m[();900000#0;900000#0]~()");
     assert_eq!(result.as_deref(), Ok("1b"));
     assert!(peak < (32 << 20), "() peak {} MB", peak >> 20);
 }

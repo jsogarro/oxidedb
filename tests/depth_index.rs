@@ -258,10 +258,7 @@ fn depth_index_within_the_cap_still_works_on_wide_lists() {
 
 #[test]
 fn depth_index_with_empty_index_within_cap_and_leading_empty() {
-    let r = big(vec![
-        "m:((1 2;3 4);(5 6;7 8))",
-        "count m[900#0;900#0;0#0]",
-    ]);
+    let r = big(vec!["m:((1 2;3 4);(5 6;7 8))", "count m[900#0;900#0;0#0]"]);
     assert_eq!(r, Ok("900".into()));
     let r2 = big(vec![
         "m:((1 2;3 4);(5 6;7 8))",

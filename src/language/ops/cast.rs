@@ -123,7 +123,9 @@ fn symbol_from_string(v: &Value) -> QResult<Value> {
         return Ok(Value::Atom(Atom::Symbol(Sym::intern(&s))));
     }
     match v {
-        Value::List(items) if items.is_empty() => Ok(Value::Vector(Rc::new(Column::Sym(Vec::new())))),
+        Value::List(items) if items.is_empty() => {
+            Ok(Value::Vector(Rc::new(Column::Sym(Vec::new()))))
+        }
         Value::List(items) => items
             .iter()
             .map(symbol_from_string)

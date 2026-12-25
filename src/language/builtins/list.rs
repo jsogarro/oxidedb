@@ -115,12 +115,9 @@ fn not_value(v: &Value) -> QResult<Value> {
             Column::Float(v) => bools(v.iter().map(|&f| f == 0.0).collect()),
             Column::Char(v) => bools(v.iter().map(|&c| c == '\0').collect()),
         },
-        Value::List(items) => Value::list_checked(
-            items
-                .iter()
-                .map(not_value)
-                .collect::<QResult<_>>()?,
-        )?,
+        Value::List(items) => {
+            Value::list_checked(items.iter().map(not_value).collect::<QResult<_>>()?)?
+        }
     })
 }
 

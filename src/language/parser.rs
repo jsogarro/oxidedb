@@ -265,33 +265,32 @@ impl Parser {
             operands.push(operand);
             // A verb joins two operands; a noun straight after a noun is application.
             // Both fold from the right, so `v 0 + 1` is `v (0 + 1)`.
-            let join = if let Some(verb) =
-                verb_of(self.peek()).filter(|_| !self.starts_bracket_verb())
-            {
-                self.advance();
-                // `v[0]+:1`, `x+:1`
-                if self.check(&Token::Colon) {
-                    // only a name or an indexed name can be assigned to
-                    return Err(match operands.last() {
-                        Some(Expr::Symbol(_) | Expr::Apply { .. }) => {
-                            QError::Nyi("compound assignment".into())
-                        }
-                        _ => QError::parse("unexpected :"),
-                    });
-                }
-                Join::Verb(verb)
-            } else if let Some(name) = infix_keyword(self.peek()).filter(|_| {
-                // a keyword followed by `[` is a bracket call, not an infix join
-                !matches!(self.tokens.get(self.current + 1), Some(Token::LeftBracket))
-            }) {
-                let name = name.to_string();
-                self.advance();
-                Join::Keyword(name)
-            } else if starts_noun(self.peek()) || self.starts_bracket_verb() {
-                Join::Apply
-            } else {
-                break;
-            };
+            let join =
+                if let Some(verb) = verb_of(self.peek()).filter(|_| !self.starts_bracket_verb()) {
+                    self.advance();
+                    // `v[0]+:1`, `x+:1`
+                    if self.check(&Token::Colon) {
+                        // only a name or an indexed name can be assigned to
+                        return Err(match operands.last() {
+                            Some(Expr::Symbol(_) | Expr::Apply { .. }) => {
+                                QError::Nyi("compound assignment".into())
+                            }
+                            _ => QError::parse("unexpected :"),
+                        });
+                    }
+                    Join::Verb(verb)
+                } else if let Some(name) = infix_keyword(self.peek()).filter(|_| {
+                    // a keyword followed by `[` is a bracket call, not an infix join
+                    !matches!(self.tokens.get(self.current + 1), Some(Token::LeftBracket))
+                }) {
+                    let name = name.to_string();
+                    self.advance();
+                    Join::Keyword(name)
+                } else if starts_noun(self.peek()) || self.starts_bracket_verb() {
+                    Join::Apply
+                } else {
+                    break;
+                };
             joins.push(join);
             // The AST is still a right-nested tree, which eval and drop recurse over.
             self.spend()?;
@@ -403,18 +402,20 @@ impl Parser {
         if self.match_tokens(&[Token::Dollar]) {
             // Bare `$` (verb value) and `$[c;t;f]` (conditional) are not yet implemented;
             // monadic `$x` has no meaning and signals `'$`, as in q.
-            return Err(if matches!(
-                self.peek(),
-                Token::Eof
-                    | Token::LeftBracket
-                    | Token::RightParen
-                    | Token::RightBracket
-                    | Token::Semicolon
-            ) {
-                QError::Nyi("$".into())
-            } else {
-                QError::Signal("$".into())
-            });
+            return Err(
+                if matches!(
+                    self.peek(),
+                    Token::Eof
+                        | Token::LeftBracket
+                        | Token::RightParen
+                        | Token::RightBracket
+                        | Token::Semicolon
+                ) {
+                    QError::Nyi("$".into())
+                } else {
+                    QError::Signal("$".into())
+                },
+            );
         }
         match self.advance() {
             Token::Boolean(b) => Ok(Expr::Lit(Value::Atom(Atom::Boolean(*b)))),
