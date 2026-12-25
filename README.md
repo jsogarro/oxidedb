@@ -80,6 +80,9 @@ Phase 1 of the O language implementation is **complete** with a fully functional
 - ✅ **Item assignment**: `v[0]:5`, `v[0 2]:7 8`, copy-on-write, exact types (no promotion)
 - ✅ **Take and join**: `2#1 2 3` is `1 2`, `1 2,3 4` is `1 2 3 4`
 - ✅ **Comparison**: `= <> < <= > >=` on atoms and vectors (`1 2 3 = 1 5 3` is `101b`)
+- ✅ **Operators**: `| & ~ ^ ? _ $ @` (max, min, match, fill, find, drop, cast, index)
+- ✅ **Depth indexing**: `l[i;j]` into nested general lists
+- ✅ **Core keywords**: `first last reverse where null not raze asc desc iasc idesc distinct in except inter union within div mod string`
 - ✅ **Interactive REPL**: Full-featured environment with command history and error handling
 - ✅ **File Execution**: Run .o script files with line-by-line execution and error reporting
 - ✅ **Testing**: integration and property tests, plus tests that run every example in the book
@@ -183,12 +186,15 @@ Complete guide to the O programming language located in `/book/`:
 - **Chapter 1**: Atoms and Basic Arithmetic
 - **Chapter 2**: Variables and Assignment (including several statements on a line with `;`)
 - **Chapter 3**: Vectors and Lists (in progress: vector literals, arithmetic, comparison, `til`, `count`, `enlist`, indexing, item assignment, general lists, take and join)
+- **Chapter 4**: Operators and Core Keywords
 
 ### Executable Examples
 Run interactive examples from the book:
 ```bash
 cargo run -- book/examples/01-atoms-and-arithmetic.o
 cargo run -- book/examples/02-variables-and-assignment.o
+cargo run -- book/examples/03-vectors-and-lists.o
+cargo run -- book/examples/04-operators-and-keywords.o
 ```
 
 ## Architecture
@@ -216,7 +222,7 @@ While O is inspired by Q, there are some important differences:
 - **Language Name**: O (instead of Q)
 - **File Extension**: `.o` files (instead of `.q`)
 - **Division Operator**: `%` (as in q): always returns a float, and division by zero follows IEEE 754 (`1%0` is `0w`)
-- **Deliberate deviations**: integer overflow is an error (q wraps around), and an out-of-range float literal such as `1e999` is an error. Nulls (`0N`, `0n`) propagate through arithmetic.
+- **Deliberate deviations**: integer overflow is an error (q wraps around), and an out-of-range float literal such as `1e999` is an error. Nulls (`0N`, `0n`) propagate through arithmetic. The others, such as comparing a character with a number being a type error, are listed per operator in `docs/architecture.md`.
 - **Exit Commands**: `\\` is q's; `exit` and `quit` are O conveniences
 - **Right-to-Left Evaluation**: as in q
 - **Booleans in arithmetic**: `1b+1` is `2` in both; `1b+1b` is an int in q and a long in O
