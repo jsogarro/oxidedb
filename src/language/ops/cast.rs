@@ -135,31 +135,24 @@ pub fn string(v: &Value) -> QResult<Value> {
 }
 
 fn string_nested(v: &Value, total: &mut u64) -> QResult<Value> {
-    match v {
-        Value::Atom(a) => atom_string(a, Some(total)),
-        Value::Vector(c) => {
-            add_size(total, 1)?;
-            if total.saturating_add(c.len() as u64) > MAX_LOGICAL_ITEMS as u64 {
-                return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
-            }
-            let mut items = Vec::new();
-            for i in 0..c.len() {
-                items.push(atom_string(&c.get(i), Some(total))?);
-            }
-            Ok(Value::List(Rc::new(items)))
-        }
-        Value::List(list) => {
-            add_size(total, 1)?;
-            if total.saturating_add(list.len() as u64) > MAX_LOGICAL_ITEMS as u64 {
-                return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
-            }
-            let mut items = Vec::new();
-            for x in list.iter() {
-                items.push(string_nested(x, total)?);
-            }
-            Ok(Value::List(Rc::new(items)))
-        }
+    if let Value::Atom(a) = v {
+        return atom_string(a, Some(total));
     }
+    add_size(total, 1)?;
+    if total.saturating_add(v.item_count() as u64) > MAX_LOGICAL_ITEMS as u64 {
+        return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+    }
+    let items = match v {
+        Value::Vector(c) => (0..c.len())
+            .map(|i| atom_string(&c.get(i), Some(total)))
+            .collect::<QResult<_>>()?,
+        Value::List(list) => list
+            .iter()
+            .map(|x| string_nested(x, total))
+            .collect::<QResult<_>>()?,
+        Value::Atom(_) => unreachable!("atom returned above"),
+    };
+    Ok(Value::List(Rc::new(items)))
 }
 
 fn add_size(total: &mut u64, n: u64) -> QResult<()> {
