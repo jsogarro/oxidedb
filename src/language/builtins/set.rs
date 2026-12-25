@@ -38,8 +38,6 @@ fn filter(x: &Value, y: &Value, wanted: bool) -> QResult<Value> {
     // exact capacity avoids doubling `keep`, keeping peak heap under tests/peak_memory.rs
     let mut keep = Vec::with_capacity(hits.iter().filter(|&&h| h == wanted).count());
     keep.extend((0..hits.len()).filter(|&i| hits[i] == wanted));
-    // release the mask before `select` clones the kept items (tests/peak_memory.rs)
-    drop(hits);
     Ok(find::select(x, &keep))
 }
 

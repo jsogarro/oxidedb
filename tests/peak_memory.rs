@@ -248,6 +248,6 @@ fn except_and_inter_filter_typed_column_without_positions() {
 #[test]
 fn general_list_distinct_and_select_read_in_place() {
     let setup = "l:(`a),til 899999";
-    peak_under(&[setup], "count distinct l", "900000", 60);
+    peak_under(&[setup], "count distinct l", "900000", 42);
     peak_under(&[setup], "count l except (5;`z)", "899999", 55);
 }
