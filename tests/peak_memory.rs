@@ -141,3 +141,24 @@ fn take_past_the_end_builds_the_cycle_without_an_index() {
     bounded(&[], "count -3000000#1 2 3", N, 26);
     bounded(&[], "count 3000000#0#0", N, 26);
 }
+
+/// An amend reads its index and its source in place: the checked positions (24 MB) and nothing
+/// else for 3,000,000 of them.
+#[test]
+fn amend_borrows_the_index_and_the_source() {
+    bounded(
+        &["x:til 3000000", "i:til 3000000", "y:til 3000000"],
+        "x[i]:y",
+        "",
+        26,
+    );
+}
+
+/// A scalar amend of a general list builds no table of the positions it writes (a general list
+/// holds at most 1,000,000 items). 900,000 positions are 7 MB; the amended list is copied while
+/// `l` still holds it (22 MB), after the size check, so a table of the positions built in the
+/// check (18 MB) peaks at 33 MB against the 30 MB of the copy.
+#[test]
+fn scalar_list_amend_builds_no_position_table() {
+    bounded(&["l:(`a),til 899999", "i:til 900000"], "l[i]:7", "", 32);
+}

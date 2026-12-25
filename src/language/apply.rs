@@ -194,11 +194,11 @@ pub fn amend(target: &mut Value, idx: &Value, val: &Value) -> QResult<()> {
 /// The positions an index names (long or boolean atoms, as an atom, a vector or a general
 /// list), each checked against `len` (`'length`); and whether the index was a single atom.
 fn index_positions(idx: &Value, len: usize) -> QResult<(Vec<usize>, bool)> {
-    let (positions, scalar) = match idx {
-        Value::Atom(a) => (vec![position(a)?], true),
+    Ok(match idx {
+        Value::Atom(a) => (checked(len, std::iter::once(position(a)?))?, true),
         Value::Vector(c) => match &**c {
-            Column::Long(v) => (v.clone(), false),
-            Column::Bool(v) => (v.iter().map(|&b| i64::from(b)).collect(), false),
+            Column::Long(v) => (checked(len, v.iter().copied())?, false),
+            Column::Bool(v) => (checked(len, v.iter().map(|&b| i64::from(b)))?, false),
             _ => return Err(QError::Type),
         },
         // a general list of long and boolean atoms indexes like a vector of them
@@ -207,23 +207,34 @@ fn index_positions(idx: &Value, len: usize) -> QResult<(Vec<usize>, bool)> {
                 Value::Atom(a) => position(a),
                 _ => Err(QError::Type),
             });
-            (each.collect::<QResult<Vec<i64>>>()?, false)
+            let positions = each.collect::<QResult<Vec<i64>>>()?;
+            (checked(len, positions.into_iter())?, false)
         }
-    };
-    let pos = positions
-        .iter()
-        .map(|&p| usize::try_from(p).ok().filter(|&p| p < len))
-        .collect::<Option<Vec<usize>>>()
-        .ok_or(QError::Length)?;
-    Ok((pos, scalar))
+    })
+}
+
+/// `positions` as indexes into `len` items (`'length` past them), in a vector sized up front.
+fn checked(len: usize, positions: impl ExactSizeIterator<Item = i64>) -> QResult<Vec<usize>> {
+    let mut out = Vec::with_capacity(positions.len());
+    for p in positions {
+        out.push(
+            usize::try_from(p)
+                .ok()
+                .filter(|&p| p < len)
+                .ok_or(QError::Length)?,
+        );
+    }
+    Ok(out)
 }
 
 /// What goes into a vector: an atom, or one item per position (`count`), as a column.
-fn vector_source(val: &Value, scalar: bool, count: usize) -> QResult<Column> {
+fn vector_source(val: &Value, scalar: bool, count: usize) -> QResult<Cow<'_, Column>> {
     match val {
-        Value::Atom(a) => Column::from_atoms(std::slice::from_ref(a)).ok_or(QError::Type),
+        Value::Atom(a) => Column::from_atoms(std::slice::from_ref(a))
+            .map(Cow::Owned)
+            .ok_or(QError::Type),
         _ if scalar => Err(QError::Type),
-        Value::Vector(c) if c.len() == count => Ok((**c).clone()),
+        Value::Vector(c) if c.len() == count => Ok(Cow::Borrowed(&**c)),
         Value::List(items) if items.len() == count => {
             let atoms: Option<Vec<Atom>> = items
                 .iter()
@@ -235,6 +246,7 @@ fn vector_source(val: &Value, scalar: bool, count: usize) -> QResult<Column> {
             atoms
                 .as_deref()
                 .and_then(Column::from_atoms)
+                .map(Cow::Owned)
                 .ok_or(QError::Type)
         }
         _ => Err(QError::Length),
@@ -265,11 +277,17 @@ fn check_list_size_after(items: &[Value], pos: &[usize], new: &[Value]) -> QResu
     // the distinct lists, never in the paths.
     let mut sizer = Sizer::default();
     let room = MAX_VALUE_DEPTH;
+    let broadcast = new.len() == 1;
+    let non_atom = new.iter().any(|x| !matches!(x, Value::Atom(_)));
+    // the value index written last to each position; a broadcast single value needs none
+    // unless the walk below visits each replaced position once
     let mut last = std::collections::HashMap::new();
-    for (k, &p) in pos.iter().enumerate() {
-        last.insert(p, if new.len() == 1 { 0 } else { k });
+    if non_atom || !broadcast {
+        for (k, &p) in pos.iter().enumerate() {
+            last.insert(p, if broadcast { 0 } else { k });
+        }
     }
-    if new.iter().any(|x| !matches!(x, Value::Atom(_))) {
+    if non_atom {
         let mut total = items
             .iter()
             .fold(1u64, |n, x| n.saturating_add(sizer.size(x, room)));
@@ -286,7 +304,7 @@ fn check_list_size_after(items: &[Value], pos: &[usize], new: &[Value]) -> QResu
     // The statement's value reads every position back, a repeated one once per
     // repetition, so it can pass the cap when the list does not; refuse before changing.
     let read_back = pos.iter().fold(1u64, |n, &p| {
-        let item = last.get(&p).map_or(&items[p], |&k| &new[k]);
+        let item = if broadcast { &new[0] } else { &new[last[&p]] };
         n.saturating_add(sizer.size(item, room))
     });
     if read_back > MAX_LOGICAL_ITEMS as u64 {
