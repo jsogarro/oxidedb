@@ -1,8 +1,10 @@
 use super::atom::Atom;
 use super::column::Column;
 use crate::error::{QError, QResult};
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 /// The deepest a general list may nest (an atom or a vector is depth 0, a list is one more
@@ -183,6 +185,47 @@ impl PartialEq for Value {
 }
 
 impl Eq for Value {}
+
+impl Value {
+    /// Atoms before vectors before general lists, which `==` already keeps apart.
+    fn rank(&self) -> u8 {
+        match self {
+            Value::Atom(_) => 0,
+            Value::Vector(_) => 1,
+            Value::List(_) => 2,
+        }
+    }
+}
+
+/// Same shape: by value (see `Atom` and `Column`), lists item by item with a prefix first.
+impl Ord for Value {
+    fn cmp(&self, other: &Value) -> Ordering {
+        match (self, other) {
+            (Value::Atom(a), Value::Atom(b)) => a.cmp(b),
+            (Value::Vector(a), Value::Vector(b)) => a.cmp(b),
+            (Value::List(a), Value::List(b)) if Rc::ptr_eq(a, b) => Ordering::Equal,
+            (Value::List(a), Value::List(b)) => a.cmp(b),
+            _ => self.rank().cmp(&other.rank()),
+        }
+    }
+}
+
+impl PartialOrd for Value {
+    fn partial_cmp(&self, other: &Value) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Hash for Value {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.rank().hash(state);
+        match self {
+            Value::Atom(a) => a.hash(state),
+            Value::Vector(c) => c.hash(state),
+            Value::List(items) => items.hash(state),
+        }
+    }
+}
 
 impl PartialEq<Atom> for Value {
     fn eq(&self, other: &Atom) -> bool {

@@ -1,6 +1,8 @@
-use super::atom::{float_eq, Atom};
+use super::atom::{float_eq, float_order, hash_float, Atom};
 use super::sym::Sym;
 use crate::error::{QError, QResult};
+use std::cmp::Ordering;
+use std::hash::{Hash, Hasher};
 
 /// Largest element count a single operation (`til`, take, join) may produce.
 /// It bounds elements, not bytes: 80 MB of longs, but a general-list result
@@ -49,6 +51,55 @@ impl PartialEq for Column {
 }
 
 impl Eq for Column {}
+
+/// Vectors of one type order element by element (typed null lowest, as in `ops/compare.rs`),
+/// a prefix before its extension; vectors of different types order by type code.
+impl Ord for Column {
+    fn cmp(&self, other: &Column) -> Ordering {
+        match (self, other) {
+            (Column::Bool(a), Column::Bool(b)) => a.cmp(b),
+            (Column::Long(a), Column::Long(b)) => a.cmp(b),
+            (Column::Float(a), Column::Float(b)) => a
+                .iter()
+                .zip(b)
+                .map(|(x, y)| float_order(*x, *y))
+                .find(|o| o.is_ne())
+                .unwrap_or_else(|| a.len().cmp(&b.len())),
+            (Column::Char(a), Column::Char(b)) => a.cmp(b),
+            (Column::Sym(a), Column::Sym(b)) => a
+                .iter()
+                .zip(b)
+                .map(|(x, y)| Atom::Symbol(*x).cmp(&Atom::Symbol(*y)))
+                .find(|o| o.is_ne())
+                .unwrap_or_else(|| a.len().cmp(&b.len())),
+            _ => self.type_code().cmp(&other.type_code()),
+        }
+    }
+}
+
+impl PartialOrd for Column {
+    fn partial_cmp(&self, other: &Column) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Hash for Column {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.type_code().hash(state);
+        match self {
+            Column::Bool(v) => v.hash(state),
+            Column::Long(v) => v.hash(state),
+            Column::Float(v) => {
+                v.len().hash(state);
+                for x in v {
+                    hash_float(*x, state);
+                }
+            }
+            Column::Char(v) => v.hash(state),
+            Column::Sym(v) => v.hash(state),
+        }
+    }
+}
 
 impl Column {
     /// q list type code (positive).
