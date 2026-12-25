@@ -85,6 +85,15 @@ not 0 1 2
 not "*"
 
 // Expected output: 0b
+not " "
+
+// Expected output: 1b
+not "\000"
+
+// Expected output: 010b
+not "a\000b"
+
+// Expected output: 0b
 null 42
 
 // Expected output: 010b

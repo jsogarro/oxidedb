@@ -120,12 +120,16 @@ oxidedb> not 98.6
 oxidedb> not 0 1 2
 100b
 ```
-A character is not zero, even a blank one:
+Only the NUL character (`"\000"`) is zero; any other character is not, even a blank one:
 ```
 oxidedb> not "*"
 0b
 oxidedb> not " "
 0b
+oxidedb> not "\000"
+1b
+oxidedb> not "a\000b"
+010b
 ```
 The book also writes `not 0xff` (a byte). O has no byte type, so that is a parse error, where q answers `0b`:
 ```
@@ -446,7 +450,7 @@ oxidedb> 0^1.5 0n
 oxidedb> `x^`a
 `a
 ```
-q fills across other types too by converting one to the other (`"a"^1 0N` is `"\001\000"` and `0^1b` is `1`). O refuses every pairing except a long with a float:
+q fills across other types too by converting one to the other (`"a"^1 0N` is `"\001\000"` and `0^1b` is `1`). Against a non-empty right operand, O refuses every pairing except a long with a float (against an empty non-symbol vector, O returns an empty vector of the promoted type, as in q, so `"a"^0#0` is `""` and `0^0#0b` is `` `long$() ``):
 ```
 oxidedb> "a"^1 0N
 'type
@@ -876,7 +880,7 @@ Some things that look as though they should work are not supported yet. Each giv
 - `where` turns a boolean vector into positions (a count vector into repeated positions); `til` takes a boolean
 - `sum`, `prd`, `min`, `max` and `avg` collapse a vector to one value, skipping nulls, with the identity for an empty vector; over a general list, `min` and `max` combine items with `&` and `|`, where a null is the lowest value; `sum`, `prd` and `avg` refuse characters and symbols (`'type`), `min` and `max` compare characters and refuse a symbol vector (`'type`), overflow is `'overflow`, and `avg` is always a float
 - `|` is the larger and `&` the smaller, item by item; on booleans they are *or* and *and*; there is no `0W` literal and no byte
-- `d^x` replaces the nulls of `x` with `d`; O accepts only a long with a float across types
+- `d^x` replaces the nulls of `x` with `d`; across types with a non-empty `x`, O accepts only a long with a float (against an empty non-symbol vector, O returns a typed empty vector, as in q)
 - `n_v` drops `n` items (negative from the end), `0 2_v` cuts at ascending indexes, `v_i` removes one item; write spaces around `_` after a name
 - `distinct` keeps the first of each; `x?y` finds the first position and gives the length for a miss; `in`, `except`, `inter` and `union` are infix keywords; `x within y` is inclusive and wants exactly two bounds in `y`
 - `asc` and `desc` sort, `iasc` and `idesc` give the positions that would sort, equal items keep their order, nulls are lowest, `asc` prints no `` `s# ``, and a general list sorts when all items have the same type code (`'nyi: sort of a mixed list` otherwise)
