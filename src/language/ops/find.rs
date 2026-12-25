@@ -105,7 +105,9 @@ pub(crate) fn membership(haystack: &Value, needle_values: &Value) -> QResult<Vec
         for k in column_keys(c) {
             set.insert(k);
         }
-        return Ok(needle_keys(needle_values).map(|k| set.contains(&k)).collect());
+        return Ok(needle_keys(needle_values)
+            .map(|k| set.contains(&k))
+            .collect());
     }
     let found = needles(haystack, needle_values)?;
     let held = items(haystack);
@@ -176,7 +178,9 @@ pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
         let index = |k: u64| first.get(&k).copied().map_or_else(|| long(c.len()), long);
         return Ok(match right {
             Value::Atom(a) => Value::Atom(Atom::Integer(index(atom_key(a)))),
-            _ => Value::Vector(Rc::new(Column::Long(needle_keys(right).map(index).collect()))),
+            _ => Value::Vector(Rc::new(Column::Long(
+                needle_keys(right).map(index).collect(),
+            ))),
         });
     }
     let wanted = needles(left, right)?;

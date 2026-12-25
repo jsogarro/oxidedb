@@ -37,3 +37,13 @@ fn find_does_not_box_each_element() {
 fn distinct_does_not_box_each_element() {
     over_repeated("count distinct x", "1000", 10);
 }
+
+#[test]
+fn fill_does_not_box_each_element() {
+    over_repeated("count 0^x", N, 40);
+}
+
+#[test]
+fn numeric_cast_does_not_box_each_element() {
+    over_repeated("count `float$x", N, 40);
+}
