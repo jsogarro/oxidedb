@@ -34,11 +34,7 @@ fn first(args: &[Value]) -> QResult<Value> {
 fn last(args: &[Value]) -> QResult<Value> {
     match &args[0] {
         Value::Atom(_) => Ok(args[0].clone()),
-        Value::Vector(c) => Ok(Value::Atom(
-            c.len()
-                .checked_sub(1)
-                .map_or_else(|| c.null_atom(), |i| c.get(i)),
-        )),
+        Value::Vector(c) => Ok(Value::Atom(c.get(c.len().saturating_sub(1)))),
         Value::List(items) => items.last().cloned().ok_or_else(generic_null),
     }
 }
