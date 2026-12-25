@@ -175,6 +175,20 @@ impl Column {
         }
     }
 
+    /// The elements at `idx`, each in range, in that order.
+    pub fn permute(&self, idx: &[usize]) -> Column {
+        fn pick<T: Copy>(v: &[T], idx: &[usize]) -> Vec<T> {
+            idx.iter().map(|&i| v[i]).collect()
+        }
+        match self {
+            Column::Bool(v) => Column::Bool(pick(v, idx)),
+            Column::Long(v) => Column::Long(pick(v, idx)),
+            Column::Float(v) => Column::Float(pick(v, idx)),
+            Column::Char(v) => Column::Char(pick(v, idx)),
+            Column::Sym(v) => Column::Sym(pick(v, idx)),
+        }
+    }
+
     /// The elements `from..to`, copied as they lie.
     pub fn slice(&self, from: usize, to: usize) -> Column {
         match self {
