@@ -100,8 +100,6 @@ fn floor_div(x: Item, y: Item) -> QResult<Item> {
             }
             let divisor = round_to_long(b);
             if divisor == 0 {
-                // Keep the named `'overflow` deviation for a quotient out of long range.
-                floor_quotient(a as f64, b)?;
                 return Ok(Item::Long(LONG_NULL));
             }
             Ok(Item::Long(long_div(a, divisor)))

@@ -253,10 +253,9 @@ fn mod_by_an_infinity_gives_the_divisor_or_a_null() {
 
 #[test]
 fn a_quotient_beyond_the_long_range_is_overflow() {
-    // q 4.1 returns a null (`1 div 1e-30` is `0N`, `1e30 div 7` and `1e30 mod 7` are `0n`);
+    // q 4.1 returns `0n` for a float dividend whose quotient is out of long range;
     // O reports 'overflow, like the arithmetic verbs.
     check(&[
-        ("1 div 1e-30", "'overflow"),
         ("1e30 div 7", "'overflow"),
         ("1e30 mod 7", "'overflow"),
         ("1e300 mod 3", "'overflow"),
@@ -269,6 +268,8 @@ fn div_and_mod_with_float_divisor_follow_q_4_1() {
     // Long/bool dividend with float divisor rounds the divisor as `long$` before long floor div,
     // and `x mod y` is `x - y * (x div y)` in IEEE float arithmetic when either side is a float.
     check(&[
+        ("1 div 1e-30", "0N"),
+        ("1 mod 1e-30", "0n"),
         ("1 div 0.5", "1"),
         ("1 div 0.1", "0N"),
         ("0 div 0.4", "0N"),
