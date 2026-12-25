@@ -17,9 +17,7 @@ fn lookup_round_trips_name_and_arity() {
     for name in NAMES {
         let def: Builtin = lookup(name).unwrap_or_else(|| panic!("{name} is not registered"));
         assert_eq!(def.name, name);
-        assert_eq!(def.name(), name);
         assert_eq!(def.arity, 1);
-        assert_eq!(def.arity(), 1);
         assert_eq!(lookup(def.name), Some(def));
     }
 }

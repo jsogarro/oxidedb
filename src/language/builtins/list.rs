@@ -6,41 +6,13 @@ use crate::types::value::Value;
 use std::rc::Rc;
 
 pub const DEFS: &[BuiltinDef] = &[
-    BuiltinDef {
-        name: "first",
-        arity: 1,
-        call: first,
-    },
-    BuiltinDef {
-        name: "last",
-        arity: 1,
-        call: last,
-    },
-    BuiltinDef {
-        name: "reverse",
-        arity: 1,
-        call: reverse,
-    },
-    BuiltinDef {
-        name: "where",
-        arity: 1,
-        call: where_,
-    },
-    BuiltinDef {
-        name: "null",
-        arity: 1,
-        call: null,
-    },
-    BuiltinDef {
-        name: "not",
-        arity: 1,
-        call: not,
-    },
-    BuiltinDef {
-        name: "raze",
-        arity: 1,
-        call: raze,
-    },
+    BuiltinDef::new("first", 1, first),
+    BuiltinDef::new("last", 1, last),
+    BuiltinDef::new("reverse", 1, reverse),
+    BuiltinDef::new("where", 1, where_),
+    BuiltinDef::new("null", 1, null),
+    BuiltinDef::new("not", 1, not),
+    BuiltinDef::new("raze", 1, raze),
 ];
 
 fn vector(c: Column) -> Value {

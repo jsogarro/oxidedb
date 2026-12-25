@@ -7,31 +7,11 @@ use crate::types::column::Column;
 use crate::types::value::Value;
 
 pub const DEFS: &[BuiltinDef] = &[
-    BuiltinDef {
-        name: "sum",
-        arity: 1,
-        call: sum,
-    },
-    BuiltinDef {
-        name: "prd",
-        arity: 1,
-        call: prd,
-    },
-    BuiltinDef {
-        name: "min",
-        arity: 1,
-        call: min,
-    },
-    BuiltinDef {
-        name: "max",
-        arity: 1,
-        call: max,
-    },
-    BuiltinDef {
-        name: "avg",
-        arity: 1,
-        call: avg,
-    },
+    BuiltinDef::new("sum", 1, sum),
+    BuiltinDef::new("prd", 1, prd),
+    BuiltinDef::new("min", 1, min),
+    BuiltinDef::new("max", 1, max),
+    BuiltinDef::new("avg", 1, avg),
 ];
 
 fn long(n: i64) -> Value {

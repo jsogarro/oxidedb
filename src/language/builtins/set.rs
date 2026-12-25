@@ -8,31 +8,11 @@ use crate::types::value::Value;
 use std::rc::Rc;
 
 pub const DEFS: &[BuiltinDef] = &[
-    BuiltinDef {
-        name: "distinct",
-        arity: 1,
-        call: distinct,
-    },
-    BuiltinDef {
-        name: "in",
-        arity: 2,
-        call: in_,
-    },
-    BuiltinDef {
-        name: "except",
-        arity: 2,
-        call: except,
-    },
-    BuiltinDef {
-        name: "inter",
-        arity: 2,
-        call: inter,
-    },
-    BuiltinDef {
-        name: "union",
-        arity: 2,
-        call: union,
-    },
+    BuiltinDef::new("distinct", 1, distinct),
+    BuiltinDef::new("in", 2, in_),
+    BuiltinDef::new("except", 2, except),
+    BuiltinDef::new("inter", 2, inter),
+    BuiltinDef::new("union", 2, union),
 ];
 
 fn distinct(args: &[Value]) -> QResult<Value> {

@@ -8,41 +8,13 @@ use crate::types::value::Value;
 use std::rc::Rc;
 
 pub const DEFS: &[BuiltinDef] = &[
-    BuiltinDef {
-        name: "til",
-        arity: 1,
-        call: til,
-    },
-    BuiltinDef {
-        name: "count",
-        arity: 1,
-        call: count,
-    },
-    BuiltinDef {
-        name: "neg",
-        arity: 1,
-        call: neg,
-    },
-    BuiltinDef {
-        name: "enlist",
-        arity: 1,
-        call: enlist,
-    },
-    BuiltinDef {
-        name: "div",
-        arity: 2,
-        call: div,
-    },
-    BuiltinDef {
-        name: "mod",
-        arity: 2,
-        call: modulo,
-    },
-    BuiltinDef {
-        name: "within",
-        arity: 2,
-        call: within,
-    },
+    BuiltinDef::new("til", 1, til),
+    BuiltinDef::new("count", 1, count),
+    BuiltinDef::new("neg", 1, neg),
+    BuiltinDef::new("enlist", 1, enlist),
+    BuiltinDef::new("div", 2, div),
+    BuiltinDef::new("mod", 2, modulo),
+    BuiltinDef::new("within", 2, within),
 ];
 
 fn til(args: &[Value]) -> QResult<Value> {

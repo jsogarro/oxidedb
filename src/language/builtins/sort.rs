@@ -7,26 +7,10 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 pub const DEFS: &[BuiltinDef] = &[
-    BuiltinDef {
-        name: "asc",
-        arity: 1,
-        call: asc,
-    },
-    BuiltinDef {
-        name: "desc",
-        arity: 1,
-        call: desc,
-    },
-    BuiltinDef {
-        name: "iasc",
-        arity: 1,
-        call: iasc,
-    },
-    BuiltinDef {
-        name: "idesc",
-        arity: 1,
-        call: idesc,
-    },
+    BuiltinDef::new("asc", 1, asc),
+    BuiltinDef::new("desc", 1, desc),
+    BuiltinDef::new("iasc", 1, iasc),
+    BuiltinDef::new("idesc", 1, idesc),
 ];
 
 /// Sorts the positions `idx` by `x`, stable. Descending reverses the comparison rather than the
