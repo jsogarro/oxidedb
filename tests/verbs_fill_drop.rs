@@ -161,7 +161,18 @@ fn fill_booleans_have_no_null() {
 
 #[test]
 fn fill_vector_left_with_atom_right_is_nyi_as_in_q() {
-    assert_eq!(err("1 2^3"), QError::Nyi("^".into()));
+    for src in [
+        "1 2^3",
+        "1 2^0N",
+        "(0#0)^3",
+        "(1;2f)^0N",
+        "(1;2f)^3",
+        "()^3",
+        "((1;2f);(3;4f))^0N 5",
+    ] {
+        assert_eq!(err(src), QError::Nyi("^".into()), "{src}");
+    }
+    assert_eq!(ok("3^1 0N"), lv(&[1, 3]));
 }
 
 #[test]

@@ -1,5 +1,5 @@
 //! `x^y`: `y` with its nulls replaced by `x`, atomic like the arithmetic verbs. A long meets a
-//! float as a float; any other mix of types is `'type`. q has no vector-by-atom fill (`'nyi`).
+//! float as a float; any other mix of types is `'type`. q has no list-by-atom fill (`'nyi`).
 
 use super::atomic;
 use super::flat::{long_to_float, Flat};
@@ -12,7 +12,33 @@ use crate::types::value::Value;
 use std::rc::Rc;
 
 pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
-    atomic(left, right, leaf)
+    match (left, right) {
+        (Value::List(_) | Value::Vector(_), Value::Atom(_)) => {
+            Err(QError::Nyi(Verb::Fill.symbol().into()))
+        }
+        (Value::Atom(_), Value::List(r)) => r
+            .iter()
+            .map(|y| dyad(left, y))
+            .collect::<QResult<_>>()
+            .map(Value::from_items),
+        (Value::List(l), Value::List(r)) => pairwise(l, r),
+        (Value::List(l), Value::Vector(c)) if l.len() != c.len() => Err(QError::Length),
+        (Value::Vector(c), Value::List(r)) if c.len() != r.len() => Err(QError::Length),
+        (Value::List(l), Value::Vector(c)) => pairwise(l, &c.atoms()),
+        (Value::Vector(c), Value::List(r)) => pairwise(&c.atoms(), r),
+        _ => atomic(left, right, leaf),
+    }
+}
+
+fn pairwise(l: &[Value], r: &[Value]) -> QResult<Value> {
+    if l.len() != r.len() {
+        return Err(QError::Length);
+    }
+    l.iter()
+        .zip(r)
+        .map(|(x, y)| dyad(x, y))
+        .collect::<QResult<_>>()
+        .map(Value::from_items)
 }
 
 fn leaf(x: Flat, y: Flat) -> QResult<Value> {
