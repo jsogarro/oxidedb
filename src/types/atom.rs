@@ -51,10 +51,6 @@ pub(crate) fn float_key(x: f64) -> u64 {
     canonical.to_bits()
 }
 
-pub(crate) fn hash_float<H: Hasher>(x: f64, state: &mut H) {
-    float_key(x).hash(state);
-}
-
 /// Nulls compare equal (`0n` equals `0n`), unlike derived IEEE equality.
 impl PartialEq for Atom {
     fn eq(&self, other: &Atom) -> bool {
@@ -125,7 +121,7 @@ impl Hash for Atom {
         match self {
             Atom::Boolean(a) => a.hash(state),
             Atom::Integer(a) => a.hash(state),
-            Atom::Float(a) => hash_float(*a, state),
+            Atom::Float(a) => float_key(*a).hash(state),
             Atom::Character(a) => a.hash(state),
             Atom::Date(a) => a.hash(state),
             Atom::Time(a) => a.hash(state),

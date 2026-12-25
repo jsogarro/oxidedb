@@ -1,4 +1,4 @@
-use super::atom::{float_eq, float_order, hash_float, Atom};
+use super::atom::{float_eq, float_key, float_order, Atom};
 use super::sym::Sym;
 use super::value::Value;
 use crate::error::{QError, QResult};
@@ -93,7 +93,7 @@ impl Hash for Column {
             Column::Float(v) => {
                 v.len().hash(state);
                 for x in v {
-                    hash_float(*x, state);
+                    float_key(*x).hash(state);
                 }
             }
             Column::Char(v) => v.hash(state),
