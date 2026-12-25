@@ -186,7 +186,14 @@ fn column_extreme(c: &Column, e: Extreme) -> QResult<Atom> {
 /// The larger or smaller of two operands, position by position; a null loses to any value.
 /// The leaf of the item-wise `max`/`min` over a general list.
 fn pick(e: Extreme, left: Flat, right: Flat) -> QResult<Value> {
-    let one = |i| pick_atom(e, at(&left, i)?, at(&right, i)?).map(Value::Atom);
+    let booleans = is_boolean(&left) && is_boolean(&right);
+    let one = |i| {
+        let picked = pick_atom(e, at(&left, i)?, at(&right, i)?)?;
+        Ok(Value::Atom(match picked {
+            Atom::Integer(n) if booleans => Atom::Boolean(n != 0),
+            other => other,
+        }))
+    };
     match result_len(&left, &right)? {
         None => one(0),
         Some(n) => (0..n)
@@ -194,6 +201,11 @@ fn pick(e: Extreme, left: Flat, right: Flat) -> QResult<Value> {
             .collect::<QResult<_>>()
             .map(Value::from_items),
     }
+}
+
+/// Booleans are read as longs, so a pair of them is turned back into a boolean afterwards.
+fn is_boolean(f: &Flat) -> bool {
+    matches!(f, Flat::Atom(Atom::Boolean(_)) | Flat::Col(Column::Bool(_)))
 }
 
 fn pick_atom(extreme: Extreme, left: Item, right: Item) -> QResult<Atom> {

@@ -276,3 +276,13 @@ fn q4m_ch1_s1_11_functions_on_lists() {
 fn q4m_ch3_s3_4_5_lists_with_expressions() {
     assert_eq!(run("L2:40 50; sum L2"), "90");
 }
+
+/// Verified in q 4.1: item-wise `min`/`max` over a nested list keep boolean items boolean.
+#[test]
+fn max_and_min_over_nested_booleans_stay_boolean() {
+    check(&[
+        ("min (1b;(0b;1b))", "01b"),
+        ("max (1b;(0b;1b))", "11b"),
+        ("max (1b;0b)", "1b"),
+    ]);
+}
