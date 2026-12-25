@@ -1,4 +1,4 @@
-//! Tokens and parsing for `| & ~ ^ ? _`; their kernels stay `'nyi: <verb>`.
+//! Tokens and parsing for `| & ~ ^ ? _`; the kernels of all but `~` stay `'nyi: <verb>`.
 use oxidedb::language::ast::{Expr, Verb};
 use oxidedb::language::lexer::Token;
 use oxidedb::{Interpreter, Lexer, Parser, QError};
@@ -13,10 +13,9 @@ fn eval_err(src: &str) -> QError {
     Interpreter::new().eval_line(src).expect_err(src)
 }
 
-const NEW: [(&str, Token, Verb); 6] = [
+const NEW: [(&str, Token, Verb); 5] = [
     ("|", Token::Pipe, Verb::Or),
     ("&", Token::Ampersand, Verb::And),
-    ("~", Token::Tilde, Verb::Match),
     ("^", Token::Caret, Verb::Fill),
     ("?", Token::Question, Verb::Find),
     ("_", Token::Underscore, Verb::Drop),
@@ -112,7 +111,6 @@ fn each_dyad_is_nyi_with_its_own_message() {
 fn each_verb_in_a_chain_follows_right_to_left() {
     // the right operand is evaluated first, so its nyi surfaces first
     assert_eq!(eval_err("1 | 2 & 3"), QError::Nyi("&".into()));
-    assert_eq!(eval_err("1 + 2 ~ 3"), QError::Nyi("~".into()));
     assert_eq!(eval_err("(1 ^ 2) + 3"), QError::Nyi("^".into()));
 }
 
