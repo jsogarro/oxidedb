@@ -94,6 +94,25 @@ fn float_nulls_sort_first() {
 }
 
 #[test]
+fn iasc_and_idesc_preserve_position_order_on_ties_and_nulls() {
+    // every row verified in q 4.1
+    check(&[
+        ("iasc 0N 2 0N 1 2", "0 2 3 1 4"),
+        ("idesc 0N 2 0N 1 2", "1 4 3 0 2"),
+        ("iasc 0n 1.0 -0.0 0.0 0n -0.0 1.0", "0 4 2 3 5 1 6"),
+        ("idesc 0n 1.0 -0.0 0.0 0n -0.0 1.0", "1 6 2 3 5 0 4"),
+        ("iasc (neg 0f),0f,(neg 0f),0f", "0 1 2 3"),
+        ("idesc (neg 0f),0f,(neg 0f),0f", "0 1 2 3"),
+        ("iasc ``b``a`b", "0 2 3 1 4"),
+        ("idesc ``b``a`b", "1 4 3 0 2"),
+        ("iasc \" b a b\"", "0 2 4 3 1 5"),
+        ("idesc \" b a b\"", "1 5 3 0 2 4"),
+        ("iasc 10101b", "1 3 0 2 4"),
+        ("idesc 10101b", "0 2 4 1 3"),
+    ]);
+}
+
+#[test]
 fn an_atom_is_a_rank_error() {
     // q 4.1 gives 'rank, not 'type
     check(&[

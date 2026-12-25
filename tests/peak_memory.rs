@@ -204,3 +204,12 @@ fn identity_cast_shares_the_column() {
     peak_under(&["x:`float$til 3000000"], "y:`float$x", "", 1);
     peak_under(&["x:3000000#1b"], "y:`boolean$x", "", 1);
 }
+
+/// `asc` and `desc` sort a copy of a typed column directly, without a position vector living
+/// beside the gathered result (24 MB copy + sort scratch, not 24 MB positions + 24 MB result).
+#[test]
+fn asc_and_desc_sort_typed_column_without_a_position_vector() {
+    let setup = "x:(2654435761*til 3000000) mod 3000000";
+    peak_under(&[setup], "count asc x", N, 42);
+    peak_under(&[setup], "count desc x", N, 42);
+}
