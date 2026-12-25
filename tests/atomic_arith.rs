@@ -520,8 +520,8 @@ fn arith_through_the_interpreter() {
     // right to left: the right operand is evaluated first
     assert_eq!(ev("v+a:1"), Ok(lv(&[2, 3, 4])));
     assert_eq!(ev("a"), Ok(l(1)));
-    // assignment keeps the vector result
-    assert_eq!(ev("u:v*2"), Ok(lv(&[2, 4, 6])));
+    // an assignment binds the vector result
+    assert_eq!(ev("u:v*2;u"), Ok(lv(&[2, 4, 6])));
     assert_eq!(ev("u+1"), Ok(lv(&[3, 5, 7])));
     assert_eq!(ev("v+9223372036854775807"), Err(QError::Overflow));
 }

@@ -27,15 +27,14 @@ impl Interpreter {
     }
 
     /// Lex, parse and evaluate one line. `None` means there is nothing to print: the line had no
-    /// tokens (blank or comment-only), or it ran and ended in `;` (`x:5;`).
+    /// tokens (blank or comment-only), or it ran and ended in `;` or in an assignment (`x:5`).
     pub fn eval_line(&mut self, input: &str) -> QResult<Option<Value>> {
         let tokens = Lexer::new(input).tokenize()?;
         if tokens == [Token::Eof] {
             return Ok(None);
         }
         let ast = Parser::new(tokens).parse()?;
-        // a trailing `;` runs the line and prints nothing
-        let silent = matches!(ast, Expr::Sequence { silent: true, .. });
+        let silent = prints_nothing(&ast);
         let value = self.evaluate(ast)?;
         Ok((!silent).then_some(value))
     }
@@ -170,6 +169,18 @@ impl Interpreter {
 }
 
 /// `0 1 .. n-1` as a long vector.
+/// q prints nothing for a line that ends in `;` or whose last statement is an assignment; the
+/// assignment still has a value (`y:x:3`, `1+x:5`), it is just not echoed at the top level.
+fn prints_nothing(ast: &Expr) -> bool {
+    match ast {
+        Expr::Sequence { statements, silent } => {
+            *silent || statements.last().is_some_and(prints_nothing)
+        }
+        Expr::Assignment { .. } | Expr::IndexAssignment { .. } => true,
+        _ => false,
+    }
+}
+
 fn til(n: usize) -> Value {
     Value::Vector(std::rc::Rc::new(Column::Long((0..n as i64).collect())))
 }

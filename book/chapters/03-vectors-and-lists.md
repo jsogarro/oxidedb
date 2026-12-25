@@ -115,7 +115,6 @@ oxidedb> 2*-1
 The most common trap is a variable. With `x:1 2 3`, `x -1` is **not** subtraction: a name is a value too, so `x -1` is two values side by side, and a value followed by a value is application. Here that means indexing `x` with `-1`, which is out of range, so the answer is a null (Indexing below explains why). `x - 1` and `x-1` subtract:
 ```
 oxidedb> x:1 2 3
-1 2 3
 oxidedb> x -1
 0N
 oxidedb> x - 1
@@ -127,20 +126,16 @@ When in doubt, put spaces around the minus you mean as an operator.
 
 ## Storing Vectors in Variables
 
-A vector is a value like any other, so you can assign it to a variable. Assignment returns the vector, and chained assignment gives both names the same value:
+A vector is a value like any other, so you can assign it to a variable. An assignment prints nothing, and chained assignment gives both names the same value:
 ```
 oxidedb> v:1 2 3
-1 2 3
 oxidedb> v
 1 2 3
 oxidedb> a:b:10 20
-10 20
 oxidedb> b
 10 20
 oxidedb> name:"Alice"
-"Alice"
 oxidedb> tags:`red`green
-`red`green
 ```
 Reading a variable does not copy the data, so storing a big vector under several names is cheap.
 
@@ -273,7 +268,6 @@ oxidedb> x -1 + 1
 ### Variables in arithmetic
 ```
 oxidedb> c:20 25 30
-20 25 30
 oxidedb> 32 + c * 9 % 5
 68 77 86f
 ```
@@ -306,9 +300,7 @@ oxidedb> 1 2 3 = 1 2
 The answer is a value like any other, so you can store it:
 ```
 oxidedb> v:1 2 3
-1 2 3
 oxidedb> m:v>1
-011b
 oxidedb> m
 011b
 ```
@@ -433,7 +425,6 @@ oxidedb> til
 A vector is applied to an index to get items out of it. Counting starts at 0. You can write the index in brackets or put it after the name; a single index gives an item, and a vector of indexes gives a vector of items:
 ```
 oxidedb> v:10 20 30
-10 20 30
 oxidedb> v[1]
 20
 oxidedb> v 1
@@ -445,7 +436,6 @@ oxidedb> v 0 2
 oxidedb> v[til 3]
 10 20 30
 oxidedb> i:2
-2
 oxidedb> v i
 30
 ```
@@ -509,7 +499,6 @@ The index must be a long or a boolean (or a vector of them); a float, symbol or 
 oxidedb> v[1.0]
 'type
 oxidedb> x:5
-5
 oxidedb> x 1
 'type
 oxidedb> v[0;1]
@@ -520,29 +509,26 @@ oxidedb> v[]
 
 ## Changing items
 
-An index on the left of a colon replaces those items. The statement's value is what the index reads afterwards, so `5` here, and the vector itself has changed:
+An index on the left of a colon replaces those items. Like any assignment it prints nothing; the vector itself has changed:
 ```
 oxidedb> d:10 20 30
-10 20 30
 oxidedb> d[0]:5
-5
 oxidedb> d
 5 20 30
 ```
 Several items change at once with a vector of indexes. A vector of values goes in pairwise, and a single value is used for every index:
 ```
 oxidedb> d[0 2]:7 8
-7 8
 oxidedb> d
 7 20 8
 oxidedb> d[1 2]:0
-0 0
 oxidedb> d
 7 0 0
 ```
-If an index is repeated, the last value wins, and the statement's value is read back from the vector, so it shows the winner twice:
+If an index is repeated, the last value wins. The statement's value is read back from the vector, so `x` holds the winner twice:
 ```
-oxidedb> d[0 0]:1 2
+oxidedb> x:d[0 0]:1 2
+oxidedb> x
 2 2
 oxidedb> d
 2 0 0
@@ -550,9 +536,7 @@ oxidedb> d
 The copy stays unchanged. Giving a vector a second name does not copy it until one of the two is changed, and then only the one you changed is different:
 ```
 oxidedb> e:d
-2 0 0
 oxidedb> d[0]:99
-99
 oxidedb> d
 99 0 0
 oxidedb> e
@@ -568,9 +552,7 @@ oxidedb> d
 Strings are vectors of characters, so they change in the same way:
 ```
 oxidedb> t:"abc"
-"abc"
 oxidedb> t[0]:"x"
-"x"
 oxidedb> t
 "xbc"
 ```
@@ -584,7 +566,6 @@ oxidedb> d[0]:1.5
 oxidedb> d[1]:`a
 'type
 oxidedb> f:1.5 2.5
-1.5 2.5
 oxidedb> f[0]:1
 'type
 oxidedb> d
@@ -614,7 +595,6 @@ So a read is forgiving and a write is strict. To make a vector longer, join to i
 Only a name can have its items changed. The name must hold a vector or a list: an atom is a `'type` error, and a name with no value is the same error a read gives (q instead treats a name it does not know as an empty list and says `'length`; O reports the name, which is almost always a typo). Empty brackets, `d[]:9`, change every item. Changing an item of an item (`d[0][1]:5`), several indexes in one bracket and the combined forms such as `d[0]+:1` are not supported yet:
 ```
 oxidedb> y:5
-5
 oxidedb> y[0]:1
 'type
 oxidedb> nothing[0]:1
@@ -624,7 +604,6 @@ oxidedb> d[0][1]:2
 oxidedb> d[0]+:1
 'nyi: compound assignment
 oxidedb> d[]:9
-9 9 9
 ```
 
 ## Take (`#`)
@@ -777,7 +756,6 @@ oxidedb> count 1 2
 The items are evaluated from the right, like everything else, so an assignment in one item is seen by the items on its left:
 ```
 oxidedb> x:5
-5
 oxidedb> (x:1;x)
 1 5
 oxidedb> x
@@ -838,9 +816,6 @@ Inside another list it shows as `()`.
 `count` counts the items, and indexing works as for a vector: an atom index gives an item, a vector of indexes gives a new list, normalised again (so if the chosen items share a type the result is a vector):
 ```
 oxidedb> l:(1;`a;2.5)
-1
-`a
-2.5
 oxidedb> count l
 3
 oxidedb> l 1

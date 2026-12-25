@@ -265,7 +265,6 @@ Evaluated as: `8 % (2 + 2)` = `8 % 4` = `2`
 Right-to-left also decides which side runs first when an assignment is involved. The right operand is evaluated before the left one, so in `x+x:2` the assignment happens first (assignment is covered in Chapter 2):
 ```
 oxidedb> x:1
-1
 oxidedb> x+x:2
 4
 ```
@@ -321,7 +320,6 @@ oxidedb> 2 -1
 O lets you negate an expression with a leading minus: a minus applied to an expression (rather than glued to a number) negates everything to its right, so `-x+3` is `-(x+3)`. (q has no prefix minus for expressions; it uses the keyword `neg`, and `neg x+3` gives the same value.)
 ```
 oxidedb> x:2
-2
 oxidedb> -x+3
 -5
 ```
