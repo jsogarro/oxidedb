@@ -119,3 +119,12 @@ pub(in crate::language) fn result_len(left: &Flat, right: &Flat) -> QResult<Opti
         (Some(_), Some(_)) => Err(QError::Length),
     }
 }
+
+/// `f(0)..f(n)` in a vector sized up front: collecting a fallible iterator would grow it by doubling.
+pub(super) fn collect_to<T>(n: usize, f: impl Fn(usize) -> QResult<T>) -> QResult<Vec<T>> {
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        out.push(f(i)?);
+    }
+    Ok(out)
+}

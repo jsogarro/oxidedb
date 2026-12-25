@@ -2,7 +2,7 @@
 //! the arithmetic verbs. `div` is a float only for a float dividend; `mod` for either operand.
 //! A zero divisor or a null operand gives the null of the result type.
 
-use super::flat::{at, kind, result_len, Item, Kind};
+use super::flat::{at, collect_to, kind, result_len, Item, Kind};
 use super::{atomic, Flat};
 use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
@@ -50,11 +50,10 @@ fn flat(op: Op, left: Flat, right: Flat) -> QResult<Value> {
     let Some(n) = result_len(&left, &right)? else {
         return item(0).map(|it| Value::Atom(atom(it)));
     };
-    let items = (0..n).map(item).collect::<QResult<Vec<_>>>()?;
     let column = if float_out {
-        Column::Float(items.into_iter().map(Item::as_float).collect())
+        Column::Float(collect_to(n, |i| Ok(item(i)?.as_float()))?)
     } else {
-        Column::Long(items.into_iter().map(Item::as_long).collect())
+        Column::Long(collect_to(n, |i| Ok(item(i)?.as_long()))?)
     };
     Ok(Value::Vector(Rc::new(column)))
 }

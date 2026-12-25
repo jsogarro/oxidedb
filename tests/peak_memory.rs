@@ -121,3 +121,14 @@ fn except_and_inter_gather_the_kept_positions_once() {
     bounded(&["x:til 3000000"], "count x inter 5 6", "2", 5);
     bounded(&["x:til 3000000"], "count x except (1;`a)", "2999999", 52);
 }
+
+/// `|`, `&`, `div`, `mod` and `within` collect the typed result directly, not a 16-byte item per
+/// element first: the 24 MB longs (or 3 MB booleans) and nothing else.
+#[test]
+fn minmax_and_integer_division_collect_the_typed_column() {
+    bounded(&["x:til 3000000"], "count x|x", N, 28);
+    bounded(&["x:til 3000000"], "count x&x", N, 28);
+    bounded(&["x:til 3000000"], "count x div 7", N, 28);
+    bounded(&["x:til 3000000"], "count x mod 7", N, 28);
+    bounded(&["x:til 3000000"], "count x within 5 9", N, 12);
+}

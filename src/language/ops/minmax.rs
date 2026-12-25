@@ -2,7 +2,7 @@
 //! arithmetic verbs. Numbers order as in `compare` (null lowest); the result type is
 //! the wider operand type, and bool with bool stays bool. Symbols are `'type`.
 
-use super::flat::{at, kind, order, result_len, Item, Kind};
+use super::flat::{at, collect_to, kind, order, result_len, Item, Kind};
 use super::{atomic, Flat};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
@@ -58,10 +58,7 @@ fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
     };
     match result_len(&left, &right)? {
         None => Ok(Value::Atom(atom(ty, pick(0)?))),
-        Some(n) => {
-            let items = (0..n).map(pick).collect::<QResult<Vec<_>>>()?;
-            Ok(Value::Vector(Rc::new(column(ty, &items))))
-        }
+        Some(n) => Ok(Value::Vector(Rc::new(column(ty, n, pick)?))),
     }
 }
 
@@ -81,11 +78,11 @@ fn atom(ty: Out, it: Item) -> Atom {
     }
 }
 
-fn column(ty: Out, items: &[Item]) -> Column {
-    match ty {
-        Out::Bool => Column::Bool(items.iter().map(|&i| i.as_long() != 0).collect()),
-        Out::Long => Column::Long(items.iter().map(|&i| i.as_long()).collect()),
-        Out::Float => Column::Float(items.iter().map(|&i| i.as_float()).collect()),
-        Out::Char => Column::Char(items.iter().map(|&i| character(i)).collect()),
-    }
+fn column(ty: Out, n: usize, pick: impl Fn(usize) -> QResult<Item>) -> QResult<Column> {
+    Ok(match ty {
+        Out::Bool => Column::Bool(collect_to(n, |i| Ok(pick(i)?.as_long() != 0))?),
+        Out::Long => Column::Long(collect_to(n, |i| Ok(pick(i)?.as_long()))?),
+        Out::Float => Column::Float(collect_to(n, |i| Ok(pick(i)?.as_float()))?),
+        Out::Char => Column::Char(collect_to(n, |i| Ok(character(pick(i)?)))?),
+    })
 }
