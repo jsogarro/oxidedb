@@ -98,3 +98,20 @@ fn string_of_a_vector_stops_at_the_cap_while_building() {
     refused_small(&[], "string til 999999", is_limit);
     refused_small(&[], "string 1e300*til 999999", is_limit);
 }
+
+/// Out-of-range positions share one null copy of the list's first item, so peak memory stays
+/// near the in-range form instead of growing quadratically.
+#[test]
+fn out_of_range_list_index_shares_its_null() {
+    let setup = ["f:((1999#1),`a;1)"];
+    let (in_range, in_peak) = run(&setup, "count f[2000#0]");
+    assert!(is_limit(&in_range.unwrap_err()));
+    let (out_range, out_peak) = run(&setup, "count f[2000#5]");
+    assert!(is_limit(&out_range.unwrap_err()));
+    assert!(
+        out_peak < in_peak + (2 << 20),
+        "out-of-range peak {} KB exceeded in-range {} KB + 2 MB",
+        out_peak >> 10,
+        in_peak >> 10
+    );
+}

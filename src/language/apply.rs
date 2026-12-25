@@ -101,12 +101,21 @@ fn position(a: &Atom) -> QResult<i64> {
 }
 
 fn index(f: &Value, i: &Value) -> QResult<Value> {
+    index_with_null(f, i, &mut None)
+}
+
+/// Indexes `f` by `i`, building the out-of-range null of a general list at most once per call
+/// so repeated out-of-range positions share one `Rc` instead of copying per position.
+fn index_with_null(f: &Value, i: &Value, null: &mut Option<Value>) -> QResult<Value> {
     match i {
         Value::Atom(a) => {
             let n = usize::try_from(position(a)?).unwrap_or(usize::MAX);
             Ok(match f {
                 Value::Vector(c) => Value::Atom(c.get(n)),
-                Value::List(items) => items.get(n).cloned().unwrap_or_else(|| null_like(items)),
+                Value::List(items) => items
+                    .get(n)
+                    .cloned()
+                    .unwrap_or_else(|| null.get_or_insert_with(|| null_like(items)).clone()),
                 Value::Atom(_) => unreachable!("atoms are rejected before indexing"),
             })
         }
@@ -118,29 +127,37 @@ fn index(f: &Value, i: &Value) -> QResult<Value> {
             };
             Ok(match f {
                 Value::Vector(c) => Value::Vector(Rc::new(c.index(&idx))),
-                _ => {
-                    if let Value::List(items) = f {
-                        // an out-of-range position gives the first item's null, an atom of its type
-                        let pick = |&k: &i64| {
+                Value::List(items) => {
+                    // an out-of-range position gives the first item's null, an atom of its type
+                    let pick = |&k: &i64| {
+                        usize::try_from(k)
+                            .ok()
+                            .and_then(|k| items.get(k))
+                            .or(items.first())
+                    };
+                    Value::check_len_before_build(idx.len(), || {
+                        idx.iter().all(|k| matches!(pick(k), Some(Value::Atom(_))))
+                            && Value::items_are_simple(idx.iter().filter_map(pick))
+                    })?;
+                    let out = idx
+                        .iter()
+                        .map(|&k| {
                             usize::try_from(k)
                                 .ok()
                                 .and_then(|k| items.get(k))
-                                .or(items.first())
-                        };
-                        Value::check_len_before_build(idx.len(), || {
-                            idx.iter().all(|k| matches!(pick(k), Some(Value::Atom(_))))
-                                && Value::items_are_simple(idx.iter().filter_map(pick))
-                        })?;
-                    }
-                    let items = idx
-                        .iter()
-                        .map(|&k| index(f, &Value::Atom(Atom::Integer(k))));
-                    Value::from_items(items.collect::<QResult<_>>()?)
+                                .cloned()
+                                .unwrap_or_else(|| {
+                                    null.get_or_insert_with(|| null_like(items)).clone()
+                                })
+                        })
+                        .collect();
+                    Value::from_items(out)
                 }
+                Value::Atom(_) => unreachable!("atoms are rejected before indexing"),
             })
         }
         Value::List(items) => {
-            let out = items.iter().map(|x| index(f, x));
+            let out = items.iter().map(|x| index_with_null(f, x, null));
             Ok(Value::from_items(out.collect::<QResult<_>>()?))
         }
     }
