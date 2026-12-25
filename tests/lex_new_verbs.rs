@@ -92,7 +92,11 @@ fn each_verb_parses_to_its_own_dyadic_verb() {
 
 #[test]
 fn each_dyad_is_nyi_with_its_own_message() {
-    for (src, _, _) in NEW {
+    // `|` and `&` have kernels (tests/verbs_minmax.rs)
+    for (src, _, _) in NEW
+        .into_iter()
+        .filter(|(_, _, v)| !matches!(v, Verb::Or | Verb::And))
+    {
         let mut forms = vec![format!("1 {src} 2"), format!("1 2 {src} 3 4")];
         if src != "_" {
             // a glued `_` after a number is an invalid literal, tested above
@@ -111,7 +115,7 @@ fn each_dyad_is_nyi_with_its_own_message() {
 #[test]
 fn each_verb_in_a_chain_follows_right_to_left() {
     // the right operand is evaluated first, so its nyi surfaces first
-    assert_eq!(eval_err("1 | 2 & 3"), QError::Nyi("&".into()));
+    assert_eq!(eval_err("1 | 2 ~ 3"), QError::Nyi("~".into()));
     assert_eq!(eval_err("1 + 2 ~ 3"), QError::Nyi("~".into()));
     assert_eq!(eval_err("(1 ^ 2) + 3"), QError::Nyi("^".into()));
 }

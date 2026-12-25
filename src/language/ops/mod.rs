@@ -4,6 +4,7 @@
 mod arith;
 mod compare;
 mod join;
+mod minmax;
 mod take;
 
 use crate::error::{QError, QResult};
@@ -37,6 +38,7 @@ fn dyad_unchecked(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
         | Verb::LessEqual
         | Verb::Greater
         | Verb::GreaterEqual => compare::dyad(verb, left, right),
+        Verb::Or | Verb::And => minmax::dyad(verb, left, right),
         Verb::Take => take::dyad(left, right),
         Verb::Join => join::dyad(left, right),
         _ => Err(QError::Nyi(verb.symbol().into())),
@@ -58,6 +60,7 @@ pub fn monad_neg(v: &Value) -> QResult<Value> {
 }
 
 /// An operand that is not a general list.
+#[derive(Clone, Copy)]
 pub(super) enum Flat<'a> {
     Atom(&'a Atom),
     Col(&'a Column),
