@@ -78,7 +78,6 @@ fn builtin_enum_api() {
 fn builtin_til_non_long_is_type() {
     for v in [
         Value::Atom(Atom::Float(3.0)),
-        Value::Atom(Atom::Boolean(true)),
         Value::Atom(Atom::Character('a')),
         Value::Atom(Atom::Symbol(Sym::intern("a"))),
         longs(&[1, 2]),

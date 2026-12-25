@@ -4,7 +4,9 @@ use oxidedb::types::column::Column;
 use oxidedb::{Atom, QError, Value};
 use std::rc::Rc;
 
-const NAMES: [&str; 4] = ["til", "count", "neg", "enlist"];
+const NAMES: [&str; 11] = [
+    "til", "count", "neg", "enlist", "first", "last", "reverse", "where", "null", "not", "raze",
+];
 
 fn int(n: i64) -> Value {
     Value::Atom(Atom::Integer(n))
