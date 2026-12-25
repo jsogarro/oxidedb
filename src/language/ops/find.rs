@@ -29,6 +29,21 @@ fn column_keys(c: &Column) -> Box<dyn Iterator<Item = u64> + '_> {
     }
 }
 
+/// How many distinct keys to reserve a table for. A table that regrows from empty holds its old
+/// and new buckets together at each doubling, so an all-distinct column is reserved whole; a
+/// column that repeats keys grows from empty, as reserving its length would cost far more than
+/// its distinct keys need. Judged from the first keys: later ones may still repeat or not.
+fn distinct_hint(keys: impl Iterator<Item = u64>, len: usize) -> usize {
+    const SAMPLE: usize = 1024;
+    let mut seen = HashSet::with_capacity(SAMPLE.min(len));
+    let sampled = keys.take(SAMPLE).filter(|&k| seen.insert(k)).count();
+    if sampled == SAMPLE.min(len) {
+        len
+    } else {
+        0
+    }
+}
+
 /// The key of an atom a vector can hold.
 fn atom_key(a: &Atom) -> u64 {
     match a {
@@ -105,7 +120,7 @@ pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> 
             return Ok(vec![column_keys(c).any(|k| k == key)]);
         }
         // inserted one by one: `collect` would reserve a slot per element, not per distinct one
-        let mut set = HashSet::new();
+        let mut set = HashSet::with_capacity(distinct_hint(column_keys(c), c.len()));
         for k in column_keys(c) {
             set.insert(k);
         }
@@ -143,8 +158,11 @@ pub(crate) fn reject_atom(v: &Value) -> QResult<()> {
 /// The first occurrence of each element, in order.
 fn distinct_column(c: &Column) -> Column {
     fn first<T: Copy>(v: &[T], key: fn(T) -> u64) -> Vec<T> {
-        let mut seen = HashSet::new();
-        v.iter().copied().filter(|&x| seen.insert(key(x))).collect()
+        let hint = distinct_hint(v.iter().map(|&x| key(x)), v.len());
+        let mut seen = HashSet::with_capacity(hint);
+        let mut out = Vec::with_capacity(hint);
+        out.extend(v.iter().copied().filter(|&x| seen.insert(key(x))));
+        out
     }
     match c {
         Column::Bool(v) => Column::Bool(first(v, u64::from)),
@@ -178,7 +196,7 @@ pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
             let at = column_keys(c).position(|k| k == key);
             return Ok(Value::Atom(Atom::Integer(long(at.unwrap_or(c.len())))));
         }
-        let mut first = HashMap::new();
+        let mut first = HashMap::with_capacity(distinct_hint(column_keys(c), c.len()));
         for (i, k) in column_keys(c).enumerate() {
             first.entry(k).or_insert(i);
         }

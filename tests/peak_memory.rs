@@ -71,3 +71,35 @@ fn atom_needle_scans_without_a_table() {
     bounded(&["x:til 3000000"], "2999999 in x", "1b", 1);
     bounded(&["x:til 3000000"], "-5 in x", "0b", 1);
 }
+
+/// Tables sized to the distinct keys: `x` is `til 3000000`, every key distinct, so a table that
+/// regrows from empty holds its old and new bucket arrays together at its last doubling.
+/// A column is 24 MB. A `u64` set takes 2^22 buckets of 9 bytes, 38 MB; a key-to-index map
+/// takes 2^22 buckets of 17 bytes, 71 MB.
+fn all_distinct(last: &str, expected: &str, budget_mb: usize) {
+    bounded(&["x:til 3000000"], last, expected, budget_mb);
+}
+
+#[test]
+fn find_table_is_sized_up_front_for_distinct_keys() {
+    // map 71 + result 24
+    all_distinct("count x?x", N, 99);
+}
+
+#[test]
+fn membership_table_is_sized_up_front_for_distinct_keys() {
+    // set 38 + 3 MB of booleans
+    all_distinct("count x in x", N, 42);
+}
+
+#[test]
+fn distinct_table_is_sized_up_front_for_distinct_keys() {
+    // set 38 + result 24
+    all_distinct("count distinct x", N, 63);
+}
+
+#[test]
+fn except_table_is_sized_up_front_for_distinct_keys() {
+    // set 38 + 3 MB of booleans + the 24 MB of kept positions
+    all_distinct("count x except x", "0", 70);
+}
