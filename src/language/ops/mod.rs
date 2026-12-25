@@ -18,7 +18,6 @@ pub(super) use flat::{at, result_len, Flat, Item};
 
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
-use crate::types::column::Column;
 use crate::types::value::Value;
 
 /// Apply a binary verb. Verbs without a kernel yet give `'nyi: <verb>`.
@@ -83,10 +82,6 @@ pub fn modulo(left: &Value, right: &Value) -> QResult<Value> {
     limited(intdiv::modulo(left, right)?)
 }
 
-fn elements(c: &Column) -> Vec<Value> {
-    (0..c.len()).map(|i| Value::Atom(c.get(i))).collect()
-}
-
 /// The results of an item-wise pass, renormalised through `from_items`; the first error wins.
 fn renormalised(results: impl Iterator<Item = QResult<Value>>) -> QResult<Value> {
     results.collect::<QResult<_>>().map(Value::from_items)
@@ -117,8 +112,8 @@ pub(super) fn atomic<F: Leaf>(left: &Value, right: &Value, leaf: F) -> QResult<V
         // lengths first, so a mismatched vector is not split into atoms only to be refused
         (Value::List(l), Value::Vector(c)) if l.len() != c.len() => Err(QError::Length),
         (Value::Vector(c), Value::List(r)) if c.len() != r.len() => Err(QError::Length),
-        (Value::List(l), Value::Vector(c)) => pairwise(l, &elements(c), leaf),
-        (Value::Vector(c), Value::List(r)) => pairwise(&elements(c), r, leaf),
+        (Value::List(l), Value::Vector(c)) => pairwise(l, &c.atoms(), leaf),
+        (Value::Vector(c), Value::List(r)) => pairwise(&c.atoms(), r, leaf),
         (Value::List(l), Value::Atom(_)) => renormalised(l.iter().map(|x| atomic(x, right, leaf))),
         (Value::Atom(_), Value::List(r)) => renormalised(r.iter().map(|y| atomic(left, y, leaf))),
     }

@@ -1,5 +1,6 @@
 use super::atom::{float_eq, float_order, hash_float, Atom};
 use super::sym::Sym;
+use super::value::Value;
 use crate::error::{QError, QResult};
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
@@ -154,6 +155,11 @@ impl Column {
             Column::Sym(v) => v.get(i).map(|&x| Atom::Symbol(x)),
         }
         .unwrap_or_else(|| self.null_atom())
+    }
+
+    /// Every element as a boxed atom value.
+    pub fn atoms(&self) -> Vec<Value> {
+        (0..self.len()).map(|i| Value::Atom(self.get(i))).collect()
     }
 
     /// Typed gather: element `idx[k]` for each `k`. Negative and out-of-range

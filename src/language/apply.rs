@@ -259,9 +259,7 @@ fn list_source(val: &Value, scalar: bool, count: usize) -> QResult<Vec<Value>> {
     match val {
         Value::Atom(_) => Ok(vec![val.clone()]),
         _ if scalar => Ok(vec![val.clone()]),
-        Value::Vector(c) if c.len() == count => {
-            Ok((0..c.len()).map(|k| Value::Atom(c.get(k))).collect())
-        }
+        Value::Vector(c) if c.len() == count => Ok(c.atoms()),
         Value::List(l) if l.len() == count => Ok(l.to_vec()),
         _ => Err(QError::Length),
     }

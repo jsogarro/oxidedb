@@ -14,7 +14,7 @@ use std::rc::Rc;
 pub(crate) fn items(v: &Value) -> Vec<Value> {
     match v {
         Value::Atom(_) => vec![v.clone()],
-        Value::Vector(c) => (0..c.len()).map(|i| Value::Atom(c.get(i))).collect(),
+        Value::Vector(c) => c.atoms(),
         Value::List(l) => l.to_vec(),
     }
 }
