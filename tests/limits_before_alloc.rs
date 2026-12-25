@@ -78,3 +78,11 @@ fn results_that_stay_vectors_are_still_built() {
 fn string_of_a_vector_past_the_cap_is_refused_before_building() {
     refused_small(&["x:til 10000000"], "string x", is_limit);
 }
+
+/// The strings of a vector are totalled as they are built, so the cap is hit after the first few
+/// hundred thousand digits and not after all of them are allocated.
+#[test]
+fn string_of_a_vector_stops_at_the_cap_while_building() {
+    refused_small(&[], "string til 999999", is_limit);
+    refused_small(&[], "string 1e300*til 999999", is_limit);
+}

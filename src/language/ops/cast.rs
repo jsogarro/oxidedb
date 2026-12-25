@@ -7,7 +7,7 @@ use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::sym::Sym;
-use crate::types::value::Value;
+use crate::types::value::{Value, MAX_LOGICAL_ITEMS};
 use std::rc::Rc;
 
 #[derive(Clone, Copy)]
@@ -137,7 +137,17 @@ pub fn string(v: &Value) -> QResult<Value> {
         Value::Atom(a) => Ok(chars(&atom_text(a))),
         Value::Vector(c) => {
             Value::check_len_before_build(c.len(), || false)?;
-            let items = (0..c.len()).map(|i| chars(&atom_text(&c.get(i)))).collect();
+            // the list's size is the length of its strings, known only as they are built
+            let mut total = 1u64;
+            let mut items = Vec::new();
+            for i in 0..c.len() {
+                let text: Vec<char> = atom_text(&c.get(i)).chars().collect();
+                total += text.len().max(1) as u64;
+                if total > MAX_LOGICAL_ITEMS as u64 {
+                    return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+                }
+                items.push(Value::Vector(Rc::new(Column::Char(text))));
+            }
             Value::list_checked(items)
         }
         Value::List(items) => {
