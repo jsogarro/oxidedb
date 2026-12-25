@@ -113,6 +113,17 @@ fn fill_empty_vectors() {
     assert_eq!(ok("(0#0)^0#0"), lv(&[]));
 }
 
+/// An empty result has the promoted type of both operands. Verified in q 4.1:
+/// ``0.5^`long$()`` is ``` `float$() ```, and the type of ``0^`float$()`` and of
+/// ``(`float$())^`long$()`` is `9h`.
+#[test]
+fn fill_empty_result_takes_the_promoted_type() {
+    assert_eq!(ok("0.5^0#0"), fv(&[]));
+    assert_eq!(ok("0^0#0."), fv(&[]));
+    assert_eq!(ok("(0#0.)^0#0"), fv(&[]));
+    assert_eq!(ok("0^0#0"), lv(&[]));
+}
+
 #[test]
 fn fill_booleans_have_no_null() {
     assert_eq!(ok("1b^0b"), Value::Atom(Atom::Boolean(false)));
