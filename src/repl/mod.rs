@@ -53,6 +53,14 @@ fn is_exit_line(line: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
 }
 
+/// How the interactive loop responds to a `readline` error.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ReadlineOutcome {
+    Continue,
+    Exit,
+    Fail,
+}
+
 pub struct Repl {
     editor: DefaultEditor,
     interpreter: Interpreter,
@@ -126,6 +134,16 @@ impl Repl {
         Ok(())
     }
 
+    /// How the interactive loop handles a `readline` error: Ctrl-C cancels the line,
+    /// Ctrl-D ends the session cleanly, and any other error fails the session.
+    pub fn readline_outcome(err: &ReadlineError) -> ReadlineOutcome {
+        match err {
+            ReadlineError::Interrupted => ReadlineOutcome::Continue,
+            ReadlineError::Eof => ReadlineOutcome::Exit,
+            _ => ReadlineOutcome::Fail,
+        }
+    }
+
     pub fn run(&mut self) -> Result<()> {
         if !io::stdin().is_terminal() {
             return self.run_piped();
@@ -134,26 +152,24 @@ impl Repl {
         if let Some(p) = &history {
             let _ = self.editor.load_history(p); // missing file is fine
         }
-        loop {
+        let status = loop {
             match self.editor.readline("oxidedb> ") {
-                Ok(line) => {
-                    if !self.handle_line(&line, true)? {
-                        break;
-                    }
-                }
-                // Ctrl-C cancels the current line; the session continues.
-                Err(ReadlineError::Interrupted) => continue,
-                // Ctrl-D (Eof) and any other failure end the session.
-                Err(_) => {
-                    say("Goodbye!")?;
-                    break;
-                }
+                Ok(line) => match self.handle_line(&line, true) {
+                    Ok(true) => {}
+                    Ok(false) => break Ok(()),
+                    Err(e) => break Err(e),
+                },
+                Err(err) => match Self::readline_outcome(&err) {
+                    ReadlineOutcome::Continue => continue,
+                    ReadlineOutcome::Exit => break say("Goodbye!").map(|_| ()),
+                    ReadlineOutcome::Fail => break Err(err).context("cannot read stdin"),
+                },
             }
-        }
+        };
         if let Some(p) = &history {
             let _ = self.editor.save_history(p); // unwritable is fine
         }
-        Ok(())
+        status
     }
 
     /// Runs a file, with q's script rules (columns matter: markers must start in column 0):

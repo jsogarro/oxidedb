@@ -1,5 +1,6 @@
 use oxidedb::language::interpreter::Interpreter;
-use oxidedb::repl::Repl;
+use oxidedb::repl::{ReadlineOutcome, Repl};
+use rustyline::error::ReadlineError;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
@@ -197,4 +198,20 @@ fn repl_piped_stdin_accepts_utf8_bom() {
     assert!(lines.contains(&"2"), "stdout: {stdout}");
     assert!(lines.contains(&"3"), "stdout: {stdout}");
     assert_eq!(lines.last(), Some(&"Goodbye!"), "stdout: {stdout}");
+}
+
+#[test]
+fn interactive_readline_error_outcome_distinguishes_eof_from_real_errors() {
+    assert_eq!(
+        Repl::readline_outcome(&ReadlineError::Interrupted),
+        ReadlineOutcome::Continue
+    );
+    assert_eq!(
+        Repl::readline_outcome(&ReadlineError::Eof),
+        ReadlineOutcome::Exit
+    );
+    assert_eq!(
+        Repl::readline_outcome(&ReadlineError::Io(std::io::Error::other("read failed"))),
+        ReadlineOutcome::Fail
+    );
 }
