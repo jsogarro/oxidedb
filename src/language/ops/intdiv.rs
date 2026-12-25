@@ -110,13 +110,11 @@ fn floor_quotient(x: f64, y: f64) -> QResult<f64> {
 }
 
 fn undefined(x: Item, y: Item) -> bool {
-    match (x, y) {
-        (Item::Long(a), Item::Long(b)) => a == LONG_NULL || b == LONG_NULL || b == 0,
-        _ => {
-            let (a, b) = (as_float(x), as_float(y));
-            a.is_nan() || b.is_nan() || b == 0.0
-        }
+    if let (Item::Long(a), Item::Long(b)) = (x, y) {
+        return a == LONG_NULL || b == LONG_NULL || b == 0;
     }
+    let (a, b) = (as_float(x), as_float(y));
+    a.is_nan() || b.is_nan() || b == 0.0
 }
 
 fn floor_div(x: Item, y: Item, float_out: bool) -> QResult<Item> {
@@ -141,19 +139,16 @@ fn floor_mod(x: Item, y: Item, float_out: bool) -> QResult<Item> {
         return Ok(null(float_out));
     }
     if let (Item::Long(a), Item::Long(b)) = (x, y) {
-        let r = a % b;
-        return Ok(Item::Long(if r != 0 && (r < 0) != (b < 0) {
-            r + b
+        let rem = a % b;
+        return Ok(Item::Long(if rem != 0 && (rem < 0) != (b < 0) {
+            rem + b
         } else {
-            r
+            rem
         }));
     }
-    let (a, b) = (as_float(x), as_float(y));
-    floor_quotient(a, b)?;
-    let r = a % b;
-    Ok(Item::Float(if r != 0.0 && (r < 0.0) != (b < 0.0) {
-        r + b
-    } else {
-        r
-    }))
+    let divisor = as_float(y);
+    floor_quotient(as_float(x), divisor)?;
+    let rem = as_float(x) % divisor;
+    let shift = rem != 0.0 && (rem < 0.0) != (divisor < 0.0);
+    Ok(Item::Float(if shift { rem + divisor } else { rem }))
 }
