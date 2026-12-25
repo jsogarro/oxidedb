@@ -42,7 +42,6 @@ fn neg(args: &[Value]) -> QResult<Value> {
     ops::monad_neg(&args[0])
 }
 
-// an atom becomes a one-item vector, anything else a one-item general list
 fn enlist(args: &[Value]) -> QResult<Value> {
     Value::list_checked(vec![args[0].clone()])
 }

@@ -30,7 +30,7 @@ fn in_(args: &[Value]) -> QResult<Value> {
 
 /// The items of `x` whose membership in `y` equals `wanted`.
 fn filter(x: &Value, y: &Value, wanted: bool) -> QResult<Value> {
-    find::not_atom(x)?;
+    find::reject_atom(x)?;
     let hits = find::membership(y, x)?;
     let keep: Vec<usize> = (0..hits.len()).filter(|&i| hits[i] == wanted).collect();
     Ok(find::select(x, &keep))

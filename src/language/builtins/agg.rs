@@ -18,8 +18,7 @@ fn long(n: i64) -> Value {
     Value::Atom(Atom::Integer(n))
 }
 
-/// Fold the items of a general list with `f`, starting from the first item; `()` gives `()`,
-/// as in q.
+/// Fold the items of a general list with `f`; `()` gives `()`, as in q.
 fn fold_items(items: &[Value], f: impl Fn(&Value, &Value) -> QResult<Value>) -> QResult<Value> {
     match items.split_first() {
         None => Ok(Value::from_items(Vec::new())),
@@ -65,6 +64,7 @@ fn column_fold(c: &Column, fold: &Fold) -> QResult<Value> {
             .copied()
             .filter(|&n| n != i64::MIN)
             .try_fold(id, long_op)
+            // a total that lands on the null sentinel is overflow, not a null
             .filter(|&n| n != i64::MIN),
         Column::Float(v) => {
             let x = v.iter().copied().filter(|x| !x.is_nan());

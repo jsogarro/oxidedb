@@ -34,7 +34,11 @@ fn first(args: &[Value]) -> QResult<Value> {
 fn last(args: &[Value]) -> QResult<Value> {
     match &args[0] {
         Value::Atom(_) => Ok(args[0].clone()),
-        Value::Vector(c) => Ok(Value::Atom(c.get(c.len().wrapping_sub(1)))),
+        Value::Vector(c) => Ok(Value::Atom(
+            c.len()
+                .checked_sub(1)
+                .map_or_else(|| c.null_atom(), |i| c.get(i)),
+        )),
         Value::List(items) => items.last().cloned().ok_or_else(generic_null),
     }
 }
@@ -77,7 +81,8 @@ fn where_(args: &[Value]) -> QResult<Value> {
 /// Each index repeated by its count. The counts are validated and totalled before anything is
 /// allocated, so a huge count fails instead of exhausting memory.
 fn expand(counts: impl Iterator<Item = i64> + Clone) -> QResult<Value> {
-    // q 4.1 reports a negative count (and the long null) as 'limit
+    // q 4.1 reports a negative count (and the long null) as 'limit; a total past the vector
+    // cap is 'domain, as for every other length
     let repeats = counts
         .clone()
         .map(|n| usize::try_from(n).map_err(|_| QError::Limit("negative count".into())));

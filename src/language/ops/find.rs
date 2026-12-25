@@ -78,38 +78,36 @@ fn held_type(haystack: &Value) -> Option<i8> {
     }
 }
 
-/// The items of `needles` to look up in `haystack`, after q's type rule: a typed haystack
+/// The items of `probe` to look up in `haystack`, after q's type rule: a typed haystack
 /// (an atom or a vector, even an empty one) only holds items of its own type, so any other needle is
 /// `'type`; a general list matches any item.
-pub(crate) fn needles(haystack: &Value, needles: &Value) -> QResult<Vec<Value>> {
+pub(crate) fn needles(haystack: &Value, probe: &Value) -> QResult<Vec<Value>> {
     if let Some(t) = held_type(haystack) {
-        check_needle_type(t, needles)?;
+        check_needle_type(t, probe)?;
     }
-    let found = items(needles);
+    let found = items(probe);
     // q matches a whole vector against the items of a list of lists, otherwise item-wise;
     // O cannot tell the two apart yet
     let nested =
         matches!(haystack, Value::List(l) if l.iter().any(|i| !matches!(i, Value::Atom(_))));
-    if nested && matches!(needles, Value::Vector(_)) {
+    if nested && matches!(probe, Value::Vector(_)) {
         return Err(QError::Nyi("a vector against a list of lists".into()));
     }
     Ok(found)
 }
 
 /// For each needle, whether `haystack` holds it.
-pub(crate) fn membership(haystack: &Value, needle_values: &Value) -> QResult<Vec<bool>> {
+pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> {
     if let Value::Vector(c) = haystack {
-        check_needle_type(-c.type_code(), needle_values)?;
+        check_needle_type(-c.type_code(), probe)?;
         // inserted one by one: `collect` would reserve a slot per element, not per distinct one
         let mut set = HashSet::new();
         for k in column_keys(c) {
             set.insert(k);
         }
-        return Ok(needle_keys(needle_values)
-            .map(|k| set.contains(&k))
-            .collect());
+        return Ok(needle_keys(probe).map(|k| set.contains(&k)).collect());
     }
-    let found = needles(haystack, needle_values)?;
+    let found = needles(haystack, probe)?;
     let held = items(haystack);
     let set: HashSet<&Value> = held.iter().collect();
     Ok(found.iter().map(|n| set.contains(n)).collect())
@@ -131,7 +129,7 @@ fn long(i: usize) -> i64 {
 }
 
 /// `'type` for an atom, which has no items to filter.
-pub(crate) fn not_atom(v: &Value) -> QResult<()> {
+pub(crate) fn reject_atom(v: &Value) -> QResult<()> {
     match v {
         Value::Atom(_) => Err(QError::Type),
         _ => Ok(()),
@@ -154,7 +152,7 @@ fn distinct_column(c: &Column) -> Column {
 }
 
 pub(crate) fn distinct(v: &Value) -> QResult<Value> {
-    not_atom(v)?;
+    reject_atom(v)?;
     if let Value::Vector(c) = v {
         return Ok(Value::Vector(Rc::new(distinct_column(c))));
     }
