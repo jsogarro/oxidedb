@@ -7,6 +7,7 @@ mod compare;
 mod drop;
 mod fill;
 pub(crate) mod find;
+mod intdiv;
 mod join;
 mod matching;
 mod minmax;
@@ -68,6 +69,16 @@ pub(super) fn long_to_float(n: i64) -> f64 {
 /// Unary minus, atomic like the arithmetic verbs.
 pub fn monad_neg(v: &Value) -> QResult<Value> {
     limited(arith::neg(v)?)
+}
+
+/// `x div y`, atomic like the arithmetic verbs.
+pub fn div(left: &Value, right: &Value) -> QResult<Value> {
+    limited(intdiv::div(left, right)?)
+}
+
+/// `x mod y`, atomic like the arithmetic verbs.
+pub fn modulo(left: &Value, right: &Value) -> QResult<Value> {
+    limited(intdiv::modulo(left, right)?)
 }
 
 /// An operand that is not a general list.
