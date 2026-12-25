@@ -103,10 +103,7 @@ fn file_mode_undefined_variable_has_no_double_parentheses() {
 
 #[test]
 fn repl_error_lines_are_exact() {
-    let home = std::env::temp_dir().join(format!("oxidedb_review_home_{}", std::process::id()));
-    std::fs::create_dir_all(&home).unwrap();
     let mut child = bin()
-        .env("HOME", &home)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -119,7 +116,6 @@ fn repl_error_lines_are_exact() {
         .write_all(b"1+\"a\"\nnope\n")
         .unwrap();
     let out = child.wait_with_output().unwrap();
-    let _ = std::fs::remove_dir_all(&home);
     assert_eq!(lines(&out.stderr), ["'type", "'nope (Undefined variable)"]);
 }
 
