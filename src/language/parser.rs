@@ -89,12 +89,7 @@ fn verb_of(token: &Token) -> Option<Verb> {
 /// A dyadic keyword written between its operands (`x in y`); anywhere else it is a plain name.
 fn infix_keyword(token: &Token) -> Option<&str> {
     match token {
-        Token::Symbol(name)
-            if matches!(
-                name.as_str(),
-                "in" | "except" | "inter" | "union" | "within" | "div" | "mod"
-            ) =>
-        {
+        Token::Symbol(name) if builtins::lookup(name).is_some_and(|def| def.arity == 2) => {
             Some(name)
         }
         _ => None,
@@ -107,7 +102,7 @@ fn capped(len: usize) -> QResult<()> {
 }
 
 fn vector(column: Column) -> Expr {
-    Expr::Lit(Value::Vector(Rc::new(column)))
+    Expr::Lit(Value::vector(column))
 }
 
 /// Tokens that begin a noun (a literal, a name or a parenthesised expression).
