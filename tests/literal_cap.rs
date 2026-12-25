@@ -18,32 +18,25 @@ fn eval_on_big_stack(line: String) -> Result<Option<String>, QError> {
         .unwrap()
 }
 
-fn refused(line: String) {
-    let err = eval_on_big_stack(line).expect_err("a literal past the cap");
-    assert!(matches!(err, QError::Domain), "{err:?}");
+fn refused(kind: &str, line: String) {
+    let err = match eval_on_big_stack(line) {
+        Err(err) => err,
+        Ok(val) => panic!("{kind}: expected a literal past the cap, got {val:?}"),
+    };
+    assert!(matches!(err, QError::Domain), "{kind}: {err:?}");
 }
 
 #[test]
-fn a_long_literal_past_the_cap_is_domain() {
-    refused(format!("count {}", vec!["1"; OVER].join(" ")));
-}
-
-#[test]
-fn a_float_literal_past_the_cap_is_domain() {
-    refused(format!("count {}", vec!["1.5"; OVER].join(" ")));
-}
-
-#[test]
-fn a_string_literal_past_the_cap_is_domain() {
-    refused(format!("count \"{}\"", "a".repeat(OVER)));
-}
-
-#[test]
-fn a_boolean_list_literal_past_the_cap_is_domain() {
-    refused(format!("count {}b", "1".repeat(OVER)));
-}
-
-#[test]
-fn a_symbol_list_literal_past_the_cap_is_domain() {
-    refused(format!("count {}", "`a".repeat(OVER)));
+fn literal_vectors_past_the_cap_are_domain() {
+    // Run sequentially so the five 10M-element sources are not live in memory together.
+    let cases: [(&str, fn() -> String); 5] = [
+        ("long", || format!("count {}", vec!["1"; OVER].join(" "))),
+        ("float", || format!("count {}", vec!["1.5"; OVER].join(" "))),
+        ("string", || format!("count \"{}\"", "a".repeat(OVER))),
+        ("boolean", || format!("count {}b", "1".repeat(OVER))),
+        ("symbol", || format!("count {}", "`a".repeat(OVER))),
+    ];
+    for (kind, build) in cases {
+        refused(kind, build());
+    }
 }
