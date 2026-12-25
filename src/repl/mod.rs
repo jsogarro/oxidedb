@@ -123,12 +123,38 @@ impl Repl {
 
     /// Piped stdin bypasses the line editor so output never depends on `TERM`.
     fn run_piped(&mut self) -> Result<()> {
-        for (i, raw) in io::stdin().lock().lines().enumerate() {
-            let raw = raw.context("cannot read stdin")?;
-            let line = if i == 0 { strip_bom(&raw) } else { &raw };
-            if !self.handle_line(line, false)? {
-                return Ok(());
+        self.run_piped_from(io::stdin().lock())
+    }
+
+    /// Reads piped input line by line from `reader`: invalid UTF-8 is a per-line error and
+    /// the session continues; any underlying read error aborts the session.
+    pub fn run_piped_from<R: BufRead>(&mut self, mut reader: R) -> Result<()> {
+        let mut buf = Vec::new();
+        let mut first = true;
+        loop {
+            buf.clear();
+            let n = reader
+                .read_until(b'\n', &mut buf)
+                .context("cannot read stdin")?;
+            if n == 0 {
+                break;
             }
+            if buf.ends_with(b"\n") {
+                buf.pop();
+                if buf.ends_with(b"\r") {
+                    buf.pop();
+                }
+            }
+            match std::str::from_utf8(&buf) {
+                Ok(raw) => {
+                    let line = if first { strip_bom(raw) } else { raw };
+                    if !self.handle_line(line, false)? {
+                        return Ok(());
+                    }
+                }
+                Err(_) => warn(QError::parse("invalid UTF-8")),
+            }
+            first = false;
         }
         say("Goodbye!")?;
         Ok(())

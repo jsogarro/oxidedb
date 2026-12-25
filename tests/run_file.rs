@@ -141,34 +141,38 @@ fn repl_piped_stdin_under_dumb_term_omits_prompt() {
 }
 
 #[test]
-fn repl_piped_stdin_reports_invalid_utf8_and_fails() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_oxidedb"))
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(b"1+1\n\xff\xfe\n2+2\n")
-        .unwrap();
-    let out = child.wait_with_output().unwrap();
-    assert!(
-        !out.status.success(),
-        "expected non-zero exit, got {:?}",
-        out.status
-    );
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains("cannot read stdin"),
-        "expected read error on stderr, got: {stderr}"
-    );
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let lines: Vec<&str> = stdout.lines().collect();
-    assert!(lines.contains(&"2"), "stdout: {stdout}");
-    assert!(!lines.contains(&"Goodbye!"), "stdout: {stdout}");
+fn repl_piped_stdin_reports_invalid_utf8_and_continues() {
+    for input in [
+        &b"1+1\n\"\xe9\"\n2+2\n"[..],
+        &b"1+1\n\xff\xfe\n2+2\n"[..],
+        &b"\xEF\xBB\xBF1+1\n\"\xe9\"\n2+2\n"[..],
+    ] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_oxidedb"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "expected zero exit, got {:?}, stderr: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(
+            stderr.trim(),
+            "'parse: invalid UTF-8",
+            "expected per-line UTF-8 error on stderr, got: {stderr}"
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = stdout.lines().collect();
+        assert!(lines.contains(&"2"), "stdout: {stdout}");
+        assert!(lines.contains(&"4"), "stdout: {stdout}");
+        assert_eq!(lines.last(), Some(&"Goodbye!"), "stdout: {stdout}");
+    }
 }
 
 #[test]
@@ -198,6 +202,27 @@ fn repl_piped_stdin_accepts_utf8_bom() {
     assert!(lines.contains(&"2"), "stdout: {stdout}");
     assert!(lines.contains(&"3"), "stdout: {stdout}");
     assert_eq!(lines.last(), Some(&"Goodbye!"), "stdout: {stdout}");
+}
+
+#[test]
+fn piped_stdin_real_read_error_stays_fatal() {
+    struct FailingReader(std::io::ErrorKind);
+    impl std::io::Read for FailingReader {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::new(self.0, "read failed"))
+        }
+    }
+
+    for kind in [std::io::ErrorKind::Other, std::io::ErrorKind::InvalidData] {
+        let mut repl = Repl::new();
+        let err = repl
+            .run_piped_from(std::io::BufReader::new(FailingReader(kind)))
+            .expect_err("real read error should fail");
+        assert!(
+            err.to_string().contains("cannot read stdin"),
+            "unexpected error: {err:#}"
+        );
+    }
 }
 
 #[test]
