@@ -124,12 +124,24 @@ fn fill_empty_result_takes_the_promoted_type() {
     assert_eq!(ok("0^0#0"), lv(&[]));
 }
 
-/// Verified in q 4.1: a symbol never meets another type, even against an empty vector, and a
-/// float fill over an empty boolean vector is `float$()`; a long over an empty boolean is `long$()`.
+/// Verified in q 4.1: a symbol never meets another type, even against an empty vector; a
+/// character with an empty boolean, long or float vector (either way) gives `""`; and a float or
+/// long fill over an empty boolean vector gives `float$()` or `long$()`.
 #[test]
 fn fill_empty_right_operand_still_checks_the_types() {
-    for src in ["1^0#`a", "`a^0#0", "`a^0#0f"] {
+    for src in ["1^0#`a", "`a^0#0", "`a^0#0f", "`a^0#\"a\"", "\"a\"^0#`a"] {
         assert_eq!(err(src), QError::Type, "{src}");
+    }
+    for src in [
+        "\"a\"^0#0",
+        "\"a\"^0#0b",
+        "\"a\"^0#0f",
+        "1^0#\"a\"",
+        "1.5^0#\"a\"",
+        "1b^0#\"a\"",
+        "\"a\"^0#\"a\"",
+    ] {
+        assert_eq!(ok(src), cv(""), "{src}");
     }
     assert_eq!(ok("1.5^0#0b"), fv(&[]));
     assert_eq!(ok("1^0#0b"), lv(&[]));

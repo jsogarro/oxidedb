@@ -28,11 +28,15 @@ fn leaf(x: Flat, y: Flat) -> QResult<Value> {
 }
 
 /// An empty `held` is not filled, but its types are still checked: a symbol meets only a symbol,
-/// and a boolean, long or float meets another of the three as the wider of the two.
+/// a character meeting a boolean, long or float gives an empty char vector, and a boolean, long
+/// or float meets another of the three as the wider of the two.
 fn empty(fills: &Column, held: &Column) -> QResult<Column> {
     Ok(match (fills, held) {
         (Column::Sym(_), Column::Sym(_)) => held.clone(),
         (Column::Sym(_), _) | (_, Column::Sym(_)) => return Err(QError::Type),
+        (Column::Char(_), Column::Bool(_) | Column::Long(_) | Column::Float(_)) => {
+            Column::Char(Vec::new())
+        }
         (Column::Long(_), Column::Bool(_)) => Column::Long(Vec::new()),
         (Column::Float(_), Column::Bool(_) | Column::Long(_)) => Column::Float(Vec::new()),
         _ => held.clone(),
