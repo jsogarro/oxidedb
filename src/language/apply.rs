@@ -33,7 +33,8 @@ pub fn apply(f: &Value, args: &[Value]) -> QResult<Value> {
         (_, []) => Ok(target.into_owned()),
         (_, [i]) => {
             let out = index(&target, i)?;
-            if matches!(out, Value::List(_)) {
+            // An atom index returns an existing item (or its null shape), already within the caps.
+            if !matches!(i, Value::Atom(_)) && matches!(out, Value::List(_)) {
                 out.check_nesting(0)?;
             }
             Ok(out)
