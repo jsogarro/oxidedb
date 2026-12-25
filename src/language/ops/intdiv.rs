@@ -98,13 +98,13 @@ fn floor_div(x: Item, y: Item) -> QResult<Item> {
             if a == LONG_NULL || b.is_nan() || b == 0.0 {
                 return Ok(Item::Long(LONG_NULL));
             }
-            let d = round_to_long(b);
-            if d == 0 {
+            let divisor = round_to_long(b);
+            if divisor == 0 {
                 // Keep the named `'overflow` deviation for a quotient out of long range.
                 floor_quotient(a as f64, b)?;
                 return Ok(Item::Long(LONG_NULL));
             }
-            Ok(Item::Long(long_div(a, d)))
+            Ok(Item::Long(long_div(a, divisor)))
         }
         (Item::Float(a), _) => {
             let b = y.as_float();
