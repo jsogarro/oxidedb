@@ -201,6 +201,28 @@ impl Column {
         }
     }
 
+    /// The elements whose slot in `mask` equals `wanted`, in order.
+    #[must_use]
+    pub fn filter_mask(&self, mask: &[bool], wanted: bool) -> Column {
+        fn pick<T: Copy>(v: &[T], mask: &[bool], wanted: bool) -> Vec<T> {
+            let count = mask.iter().take(v.len()).filter(|&&m| m == wanted).count();
+            let mut out = Vec::with_capacity(count);
+            for (&x, &m) in v.iter().zip(mask) {
+                if m == wanted {
+                    out.push(x);
+                }
+            }
+            out
+        }
+        match self {
+            Column::Bool(v) => Column::Bool(pick(v, mask, wanted)),
+            Column::Long(v) => Column::Long(pick(v, mask, wanted)),
+            Column::Float(v) => Column::Float(pick(v, mask, wanted)),
+            Column::Char(v) => Column::Char(pick(v, mask, wanted)),
+            Column::Sym(v) => Column::Sym(pick(v, mask, wanted)),
+        }
+    }
+
     /// The elements `from..to`, copied as they lie.
     #[must_use]
     pub fn slice(&self, from: usize, to: usize) -> Column {

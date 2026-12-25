@@ -225,6 +225,39 @@ fn q4m_ch3_3_12_2_distinct() {
     check(&[("distinct 1 2 3 2 3 4 6 4 3 5 6", "1 2 3 4 6 5")]);
 }
 
+/// Fewer needles than haystack (needle-keyed path): duplicate needles and absent needles must
+/// match q 4.1 across `in`, `?`, `except` and `inter`. Every row verified in q 4.1.
+#[test]
+fn needle_keyed_path_handles_duplicates_and_absent_needles() {
+    check(&[
+        ("(1 2 1 9 2) in 0 1 2 3 4 5 6 7 8", "11101b"),
+        ("(9 10 9) in 0 1 2 3 4 5 6 7 8", "000b"),
+        ("(1 2 1) in 0 1 2 3 4 5 6 7 8", "111b"),
+        ("(0 1 2 3 4 5 6 7 8)?1 2 1 9 2", "1 2 1 9 2"),
+        ("(0 1 2 3 4 5 6 7 8)?9 10 9", "9 9 9"),
+        ("(0 1 2 3 4 5 6 7 8)?1 2 1", "1 2 1"),
+        ("(1 2 1 2 3 4 5)?2 9 2", "1 7 1"),
+        ("(1 2 1 9 2) except 0 1 2 3 4 5 6 7 8", ",9"),
+        ("(9 10 9) except 0 1 2 3 4 5 6 7 8", "9 10 9"),
+        ("(1 2 1 9 2) inter 0 1 2 3 4 5 6 7 8", "1 2 1 2"),
+        ("(1 2 1) inter 0 1 2 3 4 5 6 7 8", "1 2 1"),
+        (
+            "((neg 0f),0n,(neg 0f),9f) in 0.0 1.0 2.0 0n 3.0 4.0 5.0",
+            "1110b",
+        ),
+        (
+            "(0.0 1.0 2.0 0n 3.0 4.0 5.0)?((neg 0f),0n,(neg 0f),9f)",
+            "0 3 0 7",
+        ),
+        ("(`a`z`a) in `b`a`c`d`e`f", "101b"),
+        ("(`b`a`c`d`e`f)?`a`z`a", "1 6 1"),
+    ]);
+    matches(&[
+        "((1 2 1) except 0 1 2 3 4 5 6 7 8)~0#0",
+        "((9 10 9) inter 0 1 2 3 4 5 6 7 8)~0#0",
+    ]);
+}
+
 /// One typed vector of `items` and a needle list to try on it.
 struct Agree {
     typed: &'static str,

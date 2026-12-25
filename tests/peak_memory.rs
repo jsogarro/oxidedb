@@ -204,3 +204,50 @@ fn identity_cast_shares_the_column() {
     peak_under(&["x:`float$til 3000000"], "y:`float$x", "", 1);
     peak_under(&["x:3000000#1b"], "y:`boolean$x", "", 1);
 }
+
+/// `asc` and `desc` sort a copy of a typed column directly, without a position vector living
+/// beside the gathered result (24 MB copy + sort scratch, not 24 MB positions + 24 MB result).
+#[test]
+fn asc_and_desc_sort_typed_column_without_a_position_vector() {
+    let setup = "x:(2654435761*til 3000000) mod 3000000";
+    peak_under(&[setup], "count asc x", N, 42);
+    peak_under(&[setup], "count desc x", N, 42);
+}
+
+/// Fewer needles than haystack keys the table by the needles and scans the haystack once,
+/// without building a table over the 3,000,000-item haystack.
+#[test]
+fn few_needles_key_table_by_needles_not_haystack() {
+    peak_under(&["x:til 3000000"], "5 6 7 in x", "111b", 1);
+    peak_under(&["x:til 3000000"], "-5 -6 -7 in x", "000b", 1);
+    peak_under(&["x:til 3000000"], "x?5 6 7", "5 6 7", 1);
+    peak_under(
+        &["x:til 3000000"],
+        "x?-5 -6 -7",
+        "3000000 3000000 3000000",
+        1,
+    );
+    peak_under(&["x:til 3000000"], "count (1 2 3) except x", "0", 1);
+    peak_under(&["x:til 3000000"], "(-1 -2 -3) except x", "-1 -2 -3", 1);
+    peak_under(&["x:til 3000000"], "(1 2 3) inter x", "1 2 3", 1);
+    peak_under(&["x:til 3000000"], "count (-1 -2 -3) inter x", "0", 1);
+}
+
+/// `except` and `inter` filter a typed column directly by the membership mask (3 MB booleans +
+/// 24 MB result), without an intermediate `Vec<usize>` of kept positions (which added 24 MB).
+#[test]
+fn except_and_inter_filter_typed_column_without_positions() {
+    peak_under(&["x:til 3000000"], "count x except 5", "2999999", 32);
+    peak_under(&["x:til 3000000"], "count x except 5 6", "2999998", 32);
+    peak_under(&["x:til 3000000"], "count x except (1;`a)", "2999999", 32);
+    peak_under(&["x:3000000#1"], "count x inter 1", N, 32);
+}
+
+/// `distinct` and `select` read a general list in place rather than cloning the list into a
+/// temporary `Vec<Value>` before hashing or selecting.
+#[test]
+fn general_list_distinct_and_select_read_in_place() {
+    let setup = "l:(`a),til 899999";
+    peak_under(&[setup], "count distinct l", "900000", 60);
+    peak_under(&[setup], "count l except (5;`z)", "899999", 55);
+}
