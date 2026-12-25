@@ -155,7 +155,7 @@ fn vec_lit_string() {
 #[test]
 fn vec_lit_assign() {
     let mut i = Interpreter::new();
-    assert_eq!(i.eval_line("v:1 2 3"), Ok(Some(longs(&[1, 2, 3]))));
+    assert_eq!(i.eval_line("v:1 2 3"), Ok(None));
     assert_eq!(i.eval_line("v"), Ok(Some(longs(&[1, 2, 3]))));
     i.eval_line("x:y:1 2 3").unwrap();
     assert_eq!(i.get("x"), Some(&longs(&[1, 2, 3])));

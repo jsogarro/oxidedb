@@ -44,8 +44,8 @@ fn sym(s: &str) -> Value {
 
 #[test]
 fn iassign_single() {
-    // the statement's value is the assigned item
-    assert_eq!(session(&["v:1 2 3", "v[0]:5"]), Ok(long(5)));
+    // the line prints nothing, but the statement's value is the assigned item
+    assert_eq!(session(&["v:1 2 3", "x:v[0]:5", "x"]), Ok(long(5)));
     assert_eq!(session(&["v:1 2 3", "v[0]:5", "v"]), Ok(longs(&[5, 2, 3])));
     assert_eq!(session(&["v:1 2 3", "v[1]:5", "v"]), Ok(longs(&[1, 5, 3])));
     assert_eq!(session(&["v:1 2 3", "v[2]:5", "v"]), Ok(longs(&[1, 2, 5])));
@@ -198,7 +198,11 @@ fn iassign_general_list_any_type() {
         let mut i = Interpreter::new();
         i.set("l", mixed.clone());
         i.set("w", Value::List(Rc::new(vec![long(2), sym("b")])));
-        let v = i.eval_line(line).map(|v| v.unwrap());
+        // the statement's value, read back through a name since the line itself prints nothing
+        let v = i
+            .eval_line(&format!("r:{line}"))
+            .and_then(|_| i.eval_line("r"))
+            .map(|v| v.unwrap());
         (v, i.get("l").cloned().unwrap())
     };
     // any type goes into any slot, and a vector stays one item
@@ -402,9 +406,18 @@ fn iassign_in_an_expression() {
         Ok(longs(&[9, 9]))
     );
     // with a duplicate index the value is what v holds afterwards, not what was given
-    assert_eq!(session(&["v:1 2 3", "v[0 0]:1 2"]), Ok(longs(&[2, 2])));
-    assert_eq!(session(&["v:1 2 3", "v[1 0]:5 6"]), Ok(longs(&[5, 6])));
-    assert_eq!(session(&["v:1 2 3", "v[01b]:7 8"]), Ok(longs(&[7, 8])));
+    assert_eq!(
+        session(&["v:1 2 3", "x:v[0 0]:1 2", "x"]),
+        Ok(longs(&[2, 2]))
+    );
+    assert_eq!(
+        session(&["v:1 2 3", "x:v[1 0]:5 6", "x"]),
+        Ok(longs(&[5, 6]))
+    );
+    assert_eq!(
+        session(&["v:1 2 3", "x:v[01b]:7 8", "x"]),
+        Ok(longs(&[7, 8]))
+    );
     // the value takes the rest of the line
     assert_eq!(show(&["v:1 2 3", "v[0]:5+1", "v"]), "6 2 3");
     assert_eq!(show(&["v:1 2 3", "v[0]:-5", "v"]), "-5 2 3");
@@ -429,7 +442,7 @@ proptest! {
         let i = pick % v.len();
         let mut it = Interpreter::new();
         it.set("v", longs(&v));
-        prop_assert_eq!(it.eval_line(&format!("v[{i}]:{x}")).unwrap(), Some(long(x)));
+        prop_assert_eq!(it.eval_line(&format!("v[{i}]:{x}")).unwrap(), None);
         let mut want = v.clone();
         want[i] = x;
         prop_assert_eq!(it.get("v"), Some(&longs(&want)));
@@ -508,10 +521,7 @@ fn iassign_library_values() {
     assert_eq!(i.eval_line("v[0 1]:d"), Err(QError::Type));
     // an empty general list is an empty index: nothing changes
     i.set("e", Value::List(Rc::new(vec![])));
-    assert_eq!(
-        i.eval_line("v[e]:5").map(|v| v.unwrap().to_string()),
-        Ok("".into()) // the empty list displays as nothing, as in q
-    );
+    assert_eq!(i.eval_line("v[e]:5"), Ok(None));
     assert_eq!(i.get("v"), Some(&longs(&[1, 2, 3])));
     // a non-empty general list is not an index
     i.set("e", Value::List(Rc::new(vec![long(0), sym("a")])));
@@ -521,7 +531,7 @@ fn iassign_library_values() {
 #[test]
 fn iassign_assign_all_items() {
     // `v[]:x` replaces every item (q: 9 9 9)
-    assert_eq!(session(&["v:1 2 3", "v[]:9"]), Ok(longs(&[9, 9, 9])));
+    assert_eq!(session(&["v:1 2 3", "x:v[]:9", "x"]), Ok(longs(&[9, 9, 9])));
     assert_eq!(show(&["v:1 2 3", "v[]:7 8 9", "v"]), "7 8 9");
     assert_eq!(err(&["v:1 2 3", "v[]:7 8"]), QError::Length);
     assert_eq!(err(&["v:1 2 3", "v[]:1.5"]), QError::Type);

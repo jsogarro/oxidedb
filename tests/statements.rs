@@ -58,7 +58,7 @@ fn stmt_empty_statements_are_skipped() {
 #[test]
 fn stmt_error_stops_the_line_and_earlier_effects_stay() {
     let mut i = Interpreter::new();
-    assert_eq!(line(&mut i, "x:0"), Ok(long(0)));
+    assert_eq!(line(&mut i, "x:0"), Ok(None));
     assert_eq!(
         line(&mut i, "x:1;nope;x:2"),
         Err(QError::Undefined("nope".into()))
@@ -100,10 +100,7 @@ fn stmt_comments_and_item_assignment() {
     assert_eq!(line(&mut i, "x:1; / a comment"), Ok(None));
     assert_eq!(line(&mut i, "x:2;x+1 / a comment"), Ok(long(3)));
     // v[0]:1; v works: the assignment value ends at the `;`
-    assert_eq!(
-        line(&mut i, "v:10 20 30"),
-        Ok(Some(i.get("v").unwrap().clone()))
-    );
+    assert_eq!(line(&mut i, "v:10 20 30"), Ok(None));
     assert_eq!(
         line(&mut i, "v[0]:1;v").unwrap().unwrap().to_string(),
         "1 20 30"
@@ -122,8 +119,7 @@ fn stmt_the_repl_prints_nothing_for_a_trailing_semicolon() {
     assert_eq!(repl.eval_line("x:5;").unwrap(), None);
     assert_eq!(repl.eval_line("x;").unwrap(), None);
     assert_eq!(repl.eval_line(";").unwrap(), None);
-    // plain assignment keeps echoing (pending decision), only the trailing `;` silences
-    assert_eq!(repl.eval_line("x:6").unwrap(), Some("6".to_string()));
+    assert_eq!(repl.eval_line("x:6").unwrap(), None);
 }
 
 const BIN: &str = env!("CARGO_BIN_EXE_oxidedb");

@@ -137,10 +137,8 @@ oxidedb> 2 + 3
 5
 oxidedb> 1 + 2 * 3    // Right-to-left: 1 + (2 * 3) = 7
 7
-oxidedb> x:10         // Variable assignment
-10
+oxidedb> x:10         // Variable assignment prints nothing, as in q
 oxidedb> y:x*2        // Using variables
-20
 oxidedb> y
 20
 oxidedb> 2.5 + 1.5    // Float arithmetic
@@ -152,7 +150,6 @@ oxidedb> 1 2 3 + 10   // Arithmetic applies to every item
 oxidedb> 1 2 3 = 1 5 3   // Comparison gives a boolean vector
 101b
 oxidedb> v:til 3+2       // A name applies to everything on its right
-0 1 2 3 4
 oxidedb> v 0 2           // Indexing
 0 2
 oxidedb> v[9]            // Out of range is a null, not an error
@@ -221,7 +218,6 @@ While O is inspired by Q, there are some important differences:
 - **Exit Commands**: `\\` is q's; `exit` and `quit` are O conveniences
 - **Right-to-Left Evaluation**: as in q
 - **Booleans in arithmetic**: `1b+1` is `2` in both; `1b+1b` is an int in q and a long in O
-- **Assignment echo**: q prints nothing for `x:5`; O shows the value
 
 ## References
 

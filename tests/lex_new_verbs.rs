@@ -62,7 +62,7 @@ fn glued_underscore_still_continues_a_name() {
         assert_eq!(lex(name), vec![Token::Symbol(name.into())], "{name}");
     }
     let mut i = Interpreter::new();
-    assert_eq!(i.eval_line("x_1:3").unwrap().unwrap().to_string(), "3");
+    assert_eq!(i.eval_line("x_1:3").unwrap(), None);
     assert_eq!(i.eval_line("x_1").unwrap().unwrap().to_string(), "3");
 }
 
