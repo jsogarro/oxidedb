@@ -34,7 +34,11 @@ pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
 
 fn cast(target: Target, v: &Value) -> QResult<Value> {
     match v {
-        Value::Atom(a) => convert(target, a).map(Value::Atom),
+        Value::Atom(a) => {
+            let col = Column::from_atoms(std::slice::from_ref(a))
+                .ok_or_else(|| QError::Nyi("cast".into()))?;
+            Ok(Value::Atom(convert_column(target, &Rc::new(col))?.get(0)))
+        }
         Value::Vector(c) => convert_column(target, c).map(Value::Vector),
         // q gives the typed empty list for `()`
         Value::List(items) if items.is_empty() => Ok(Value::vector(empty(target))),
@@ -54,14 +58,14 @@ fn empty(target: Target) -> Column {
     }
 }
 
-/// The same conversions as [`convert`], over the column without an atom per element; a column
-/// already of the target type is shared. An empty column of any type gives the empty column of
-/// the target.
+/// Convert a column without boxing an atom per element; a column already of the target type is
+/// shared. An empty column of any type gives the empty column of the target.
 fn convert_column(target: Target, c: &Rc<Column>) -> QResult<Rc<Column>> {
     let column = match (target, &**c) {
         (Target::Boolean, Column::Bool(_))
         | (Target::Long, Column::Long(_))
         | (Target::Float, Column::Float(_)) => return Ok(Rc::clone(c)),
+        // q has no boolean null: a null is non-zero
         (Target::Boolean, Column::Long(v)) => Column::Bool(v.iter().map(|&n| n != 0).collect()),
         (Target::Boolean, Column::Float(v)) => Column::Bool(v.iter().map(|&x| x != 0.0).collect()),
         (Target::Long, Column::Bool(v)) => Column::Long(v.iter().map(|&b| i64::from(b)).collect()),
@@ -78,22 +82,6 @@ fn convert_column(target: Target, c: &Rc<Column>) -> QResult<Rc<Column>> {
         _ => return Err(QError::Nyi("cast".into())),
     };
     Ok(Rc::new(column))
-}
-
-fn convert(target: Target, a: &Atom) -> QResult<Atom> {
-    Ok(match (target, a) {
-        (Target::Boolean, Atom::Boolean(b)) => Atom::Boolean(*b),
-        // q has no boolean null: a null is non-zero
-        (Target::Boolean, Atom::Integer(n)) => Atom::Boolean(*n != 0),
-        (Target::Boolean, Atom::Float(x)) => Atom::Boolean(*x != 0.0),
-        (Target::Long, Atom::Boolean(b)) => Atom::Integer(i64::from(*b)),
-        (Target::Long, Atom::Integer(n)) => Atom::Integer(*n),
-        (Target::Long, Atom::Float(x)) => Atom::Integer(round_to_long(*x)),
-        (Target::Float, Atom::Boolean(b)) => Atom::Float(f64::from(u8::from(*b))),
-        (Target::Float, Atom::Integer(n)) => Atom::Float(long_to_float(*n)),
-        (Target::Float, Atom::Float(x)) => Atom::Float(*x),
-        _ => return Err(QError::Nyi("cast".into())),
-    })
 }
 
 /// Half away from zero; `0n` is `0N`, and a float past the long range saturates at `0W` / `-0W`.
