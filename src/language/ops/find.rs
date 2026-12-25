@@ -1,6 +1,7 @@
-//! `x?y` and the membership machinery the set keywords share. Items match through hashing, so
-//! every lookup is O(1) instead of a scan. A typed haystack is read in place and keyed by
-//! a `u64` of its bits; only a general list boxes its items as `Value`s.
+//! `x?y` and the membership machinery the set keywords share. Vector needles go through a hash
+//! table built once per call; an atom needle against a typed haystack is one linear scan. A typed
+//! haystack is read in place and keyed by a `u64` of its bits; only a general list hashes its
+//! items as `Value`s.
 
 use crate::error::{QError, QResult};
 use crate::types::atom::{float_key, Atom};
