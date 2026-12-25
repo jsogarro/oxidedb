@@ -213,3 +213,17 @@ fn asc_and_desc_sort_typed_column_without_a_position_vector() {
     peak_under(&[setup], "count asc x", N, 42);
     peak_under(&[setup], "count desc x", N, 42);
 }
+
+/// Fewer needles than haystack keys the table by the needles and scans the haystack once,
+/// without building a table over the 3,000,000-item haystack.
+#[test]
+fn few_needles_key_table_by_needles_not_haystack() {
+    peak_under(&["x:til 3000000"], "5 6 7 in x", "111b", 1);
+    peak_under(&["x:til 3000000"], "-5 -6 -7 in x", "000b", 1);
+    peak_under(&["x:til 3000000"], "x?5 6 7", "5 6 7", 1);
+    peak_under(&["x:til 3000000"], "x?-5 -6 -7", "3000000 3000000 3000000", 1);
+    peak_under(&["x:til 3000000"], "count (1 2 3) except x", "0", 1);
+    peak_under(&["x:til 3000000"], "(-1 -2 -3) except x", "-1 -2 -3", 1);
+    peak_under(&["x:til 3000000"], "(1 2 3) inter x", "1 2 3", 1);
+    peak_under(&["x:til 3000000"], "count (-1 -2 -3) inter x", "0", 1);
+}

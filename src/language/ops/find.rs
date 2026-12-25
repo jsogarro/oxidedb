@@ -9,6 +9,7 @@ use crate::types::column::{Column, MAX_ELEMS};
 use crate::types::value::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::rc::Rc;
 
 /// The items of an operand; an atom is one item, a vector splits into atoms.
@@ -121,6 +122,64 @@ fn check_needles(haystack: &Value, probe: &Value) -> QResult<()> {
     Ok(())
 }
 
+fn value_len(v: &Value) -> usize {
+    match v {
+        Value::Atom(_) => 1,
+        Value::Vector(c) => c.len(),
+        Value::List(l) => l.len(),
+    }
+}
+
+/// Key a set by the needles and scan the haystack once, removing each needle as it is seen and
+/// stopping once none remain.
+fn unseen_needles<K: Eq + Hash>(
+    haystack: impl Iterator<Item = K>,
+    needles: impl Iterator<Item = K>,
+    hint: usize,
+) -> HashSet<K> {
+    let mut unseen = HashSet::with_capacity(hint);
+    for k in needles {
+        unseen.insert(k);
+    }
+    if !unseen.is_empty() {
+        for k in haystack {
+            if unseen.remove(&k) && unseen.is_empty() {
+                break;
+            }
+        }
+    }
+    unseen
+}
+
+/// Key a map by the needles (initialised to `miss`, the haystack's length) and scan the haystack
+/// once, recording only the first position of each needle and stopping once all are resolved.
+fn first_of_needles<K: Eq + Hash>(
+    haystack: impl Iterator<Item = K>,
+    needles: impl Iterator<Item = K>,
+    hint: usize,
+    miss: usize,
+) -> HashMap<K, usize> {
+    let mut first = HashMap::with_capacity(hint);
+    for k in needles {
+        first.insert(k, miss);
+    }
+    let mut remaining = first.len();
+    if remaining > 0 {
+        for (i, k) in haystack.enumerate() {
+            if let Some(slot) = first.get_mut(&k) {
+                if *slot == miss {
+                    *slot = i;
+                    remaining -= 1;
+                    if remaining == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    first
+}
+
 /// For each needle, whether `haystack` holds it.
 pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> {
     if let Value::Vector(c) = haystack {
@@ -128,6 +187,15 @@ pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> 
         if let Value::Atom(a) = probe {
             let key = atom_key(a);
             return Ok(vec![column_keys(c).any(|k| k == key)]);
+        }
+        let probe_len = value_len(probe);
+        if probe_len < c.len() {
+            let hint = distinct_hint(needle_keys(probe), probe_len);
+            let unseen = unseen_needles(column_keys(c), needle_keys(probe), hint);
+            if unseen.is_empty() {
+                return Ok(vec![true; probe_len]);
+            }
+            return Ok(needle_keys(probe).map(|k| !unseen.contains(&k)).collect());
         }
         // inserted one by one: `collect` would reserve a slot per element, not per distinct one
         let mut set = HashSet::with_capacity(distinct_hint(column_keys(c), c.len()));
@@ -137,6 +205,21 @@ pub(crate) fn membership(haystack: &Value, probe: &Value) -> QResult<Vec<bool>> 
         return Ok(needle_keys(probe).map(|k| set.contains(&k)).collect());
     }
     check_needles(haystack, probe)?;
+    if let (Value::Atom(a), Value::Vector(c)) = (haystack, probe) {
+        if c.is_empty() {
+            return Ok(Vec::new());
+        }
+        let key = atom_key(a);
+        return Ok(column_keys(c).map(|k| k == key).collect());
+    }
+    let probe_len = value_len(probe);
+    if probe_len < value_len(haystack) {
+        let unseen = unseen_needles(each_item(haystack), each_item(probe), 0);
+        if unseen.is_empty() {
+            return Ok(vec![true; probe_len]);
+        }
+        return Ok(each_item(probe).map(|n| !unseen.contains(&n)).collect());
+    }
     let set: HashSet<Cow<Value>> = each_item(haystack).collect();
     Ok(each_item(probe).map(|n| set.contains(&n)).collect())
 }
@@ -229,6 +312,15 @@ pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
                     at.unwrap_or(c.len()),
                 ))));
             }
+            let probe_len = value_len(right);
+            if probe_len < c.len() {
+                let hint = distinct_hint(needle_keys(right), probe_len);
+                let first = first_of_needles(column_keys(c), needle_keys(right), hint, c.len());
+                let out = needle_keys(right)
+                    .map(|k| position_as_long(first.get(&k).copied().unwrap_or(c.len())))
+                    .collect();
+                return Ok(Value::Vector(Rc::new(Column::Long(out))));
+            }
             let mut first = HashMap::with_capacity(distinct_hint(column_keys(c), c.len()));
             for (i, k) in column_keys(c).enumerate() {
                 first.entry(k).or_insert(i);
@@ -245,6 +337,18 @@ pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
         }
         Value::List(l) => {
             check_needles(left, right)?;
+            if let Value::Atom(_) = right {
+                let at = l.iter().position(|item| item == right).unwrap_or(l.len());
+                return Ok(Value::Atom(Atom::Integer(position_as_long(at))));
+            }
+            if value_len(right) < l.len() {
+                let first =
+                    first_of_needles(l.iter().map(Cow::Borrowed), each_item(right), 0, l.len());
+                let out = each_item(right)
+                    .map(|n| position_as_long(first.get(&n).copied().unwrap_or(l.len())))
+                    .collect();
+                return Ok(Value::Vector(Rc::new(Column::Long(out))));
+            }
             let mut first = HashMap::new();
             for (i, item) in l.iter().enumerate() {
                 first.entry(item).or_insert(i);
@@ -255,10 +359,9 @@ pub(super) fn dyad(left: &Value, right: &Value) -> QResult<Value> {
                     .copied()
                     .map_or_else(|| position_as_long(l.len()), position_as_long)
             };
-            Ok(match right {
-                Value::Atom(_) => Value::Atom(Atom::Integer(index(Cow::Borrowed(right)))),
-                _ => Value::Vector(Rc::new(Column::Long(each_item(right).map(index).collect()))),
-            })
+            Ok(Value::Vector(Rc::new(Column::Long(
+                each_item(right).map(index).collect(),
+            ))))
         }
     }
 }
