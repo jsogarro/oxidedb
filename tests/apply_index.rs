@@ -9,32 +9,15 @@ use oxidedb::{Interpreter, QError};
 use proptest::prelude::*;
 use std::rc::Rc;
 
+mod common;
+use common::{err, session, show};
+
 const N: i64 = i64::MIN;
 
 fn eval(src: &str) -> Result<Value, QError> {
     Interpreter::new()
         .eval_line(src)
         .map(|v| v.expect("a value"))
-}
-
-/// Evaluate lines in one session; the last result.
-fn session(lines: &[&str]) -> Result<Value, QError> {
-    let mut i = Interpreter::new();
-    let mut last = None;
-    for l in lines {
-        last = i.eval_line(l)?;
-    }
-    Ok(last.expect("a value"))
-}
-
-fn show(lines: &[&str]) -> String {
-    session(lines)
-        .unwrap_or_else(|e| panic!("{lines:?}: {e}"))
-        .to_string()
-}
-
-fn err(lines: &[&str]) -> QError {
-    session(lines).expect_err(&format!("{lines:?}"))
 }
 
 fn vec_of(c: Column) -> Value {
@@ -208,9 +191,10 @@ fn apply_index_type_errors() {
 
 #[test]
 fn apply_index_too_many_is_rank() {
-    assert_eq!(err(&[V, "v[0;1]"]), QError::Rank);
-    assert_eq!(err(&[V, "v[0;1;2]"]), QError::Rank);
-    assert_eq!(err(&["\"abc\"[0;0]"]), QError::Rank);
+    // a vector takes one index: q 4.1 gives 'type for more (tests/depth_index.rs)
+    assert_eq!(err(&[V, "v[0;1]"]), QError::Type);
+    assert_eq!(err(&[V, "v[0;1;2]"]), QError::Type);
+    assert_eq!(err(&["\"abc\"[0;0]"]), QError::Type);
     assert_eq!(eval("til[1;2]"), Err(QError::Rank));
     assert_eq!(eval("count[1;2]"), Err(QError::Rank));
     assert_eq!(eval("neg[1;2]"), Err(QError::Rank));
@@ -230,8 +214,8 @@ fn apply_dyadic_verbs_wired() {
     assert_eq!(show(&[V, "v[0 2] > 15"]), "01b");
     // right to left: v (1 > 10) indexes with 0b
     assert_eq!(show(&[V, "v 1 > 10"]), "10");
-    // Deliberate deviation: q accepts a boolean in til (`til 1b` is `,0`); O is a type error.
-    assert_eq!(eval("count til 4 > 2"), Err(QError::Type));
+    // `>` evaluates its right operand first, so this is `til (4>2)`, `til 1b`
+    assert_eq!(show(&["count til 4 > 2"]), "1");
     // # , ! reach their kernels with these operands
     let l = longs(&[0, 1, 2]);
     for (src, verb) in [
@@ -303,8 +287,8 @@ fn apply_builtin_names_cannot_be_assigned() {
         Err(QError::parse("cannot assign to builtin count"))
     );
     // other names are free
-    assert_eq!(eval("tilde:5"), Ok(long(5)));
-    assert_eq!(eval("counts:5"), Ok(long(5)));
+    assert_eq!(eval("tilde:5;tilde"), Ok(long(5)));
+    assert_eq!(eval("counts:5;counts"), Ok(long(5)));
 }
 
 #[test]
@@ -319,9 +303,8 @@ fn apply_arguments_run_before_the_name_is_resolved() {
 
 #[test]
 fn apply_bracket_arguments_report_nyi_tokens() {
-    assert_eq!(err(&[V, "v[1 $ 2]"]), QError::Nyi("$".into()));
+    assert_eq!(err(&[V, "v[1 $ 2]"]), QError::Type);
     assert_eq!(err(&[V, "v[1 {"]), QError::Nyi("{".into()));
-    assert_eq!(err(&[V, "v[1 @ 2]"]), QError::Nyi("@".into()));
 }
 
 #[test]
@@ -384,11 +367,8 @@ fn apply_general_list_indexes_by_item() {
     assert_eq!(i.eval_line("L[1][0]").unwrap(), Some(long(2)));
     assert_eq!(i.eval_line("L[]").unwrap(), Some(list));
     assert_eq!(i.eval_line("L[1.0]"), Err(QError::Type));
-    // depth indexing (several indexes at once) is not built yet
-    assert_eq!(
-        i.eval_line("L[0;0]"),
-        Err(QError::Nyi("depth indexing".into()))
-    );
+    // an atom item cannot be indexed further
+    assert_eq!(i.eval_line("L[0;0]"), Err(QError::Type));
     // a general list used as the index: item-wise
     i.set("I", Value::List(Rc::new(vec![long(0), longs(&[1, 0])])));
     i.set("v", longs(&[10, 20, 30]));
@@ -444,8 +424,7 @@ fn apply_bracket_syntax_errors() {
     );
     // lambdas, adverbs and the other application forms keep their nyi
     assert_eq!(eval("{x} 1"), Err(QError::Nyi("{".into())));
-    assert_eq!(eval("1 @ 2"), Err(QError::Nyi("@".into())));
-    assert_eq!(eval("1 $ 2"), Err(QError::Nyi("$".into())));
+    assert_eq!(eval("$ 2"), Err(QError::Signal("$".into())));
     assert_eq!(eval("til 3/2"), Err(QError::Nyi("adverb '/'".into())));
 }
 

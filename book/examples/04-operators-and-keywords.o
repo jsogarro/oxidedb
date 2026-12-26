@@ -1,0 +1,637 @@
+// Chapter 4: Operators and Core Keywords Examples
+// Match, not and null, list keywords, aggregates, | & ^ _, find and set keywords, sorting, depth indexing, casts, div and mod
+// Keywords and verbs: a keyword takes everything to its right; infix keywords sit between two values
+// Expected output: 11
+first 1 2 3 + 10
+
+// Expected output: 10
+sum 1 + til 4
+
+// Expected output: 1b
+2 in 1 2 3
+
+// Expected output: 1b
+in[2;1 2 3]
+
+// Expected output: 1b
+3 in 1+til 3
+
+// Match: one boolean for the whole value
+// Expected output: 1b
+1 2 3 ~ 1 2 3
+
+// Expected output: 0b
+1 2 3 ~ 1 2
+
+// Expected output: 1b
+42~40+2
+
+// Expected output: 0b
+42~42f
+
+// Expected output: 1b
+42f~42.0
+
+// Expected output: 0b
+"a"~enlist "a"
+
+// Expected output: 0b
+4 2~2 4
+
+// Expected output: 1b
+(4 2)~(4;2*1)
+
+// Expected output: 1b
+(1;2)~1 2
+
+// Expected output: 1b
+(1;2 3 4)~(1;(2;3;4))
+
+// Expected output: 0b
+(1 2;3 4)~(1;2 3 4)
+
+// Expected output: 0b
+()~0#0
+
+// Expected output: 1b
+42~(42)
+
+// Expected output: 1b
+0N~0N
+
+// Expected output: 1b
+0f~-0f
+
+// Not tests for zero, null for the null of the type
+// Expected output: 1b
+not 0
+
+// Expected output: 0b
+not 42
+
+// Expected output: 1b
+not 0b
+
+// Expected output: 0b
+not 1b
+
+// Expected output: 0b
+not 98.6
+
+// Expected output: 100b
+not 0 1 2
+
+// Expected output: 0b
+not "*"
+
+// Expected output: 0b
+not " "
+
+// Expected output: 1b
+not "\000"
+
+// Expected output: 010b
+not "a\000b"
+
+// Expected output: 0b
+null 42
+
+// Expected output: 010b
+null 1 0N 3
+
+// Expected output: 1b
+null 0n
+
+// Expected output: 01b
+null `a`
+
+// Expected output: 1b
+null " "
+
+// Expected output: `boolean$()
+null ""
+
+// First, last, reverse, raze
+// Expected output: 1
+first 1 2 3
+
+// Expected output: 3
+last 1 2 3
+
+// Expected output: 5
+first 5
+
+// Expected output: 1 2
+first (1 2;3)
+
+// Expected output: 0N
+first 0#0
+
+// Expected output: 0N
+last 0#0
+
+// Expected output: 3 2 1
+reverse 1 2 3
+
+// Expected output: 5
+reverse 5
+
+// Expected output: "evil"
+reverse "live"
+
+// Expected output: "béa"
+reverse "aéb"
+
+// Expected output: 1 2 3 4
+raze (1 2;3 4)
+
+// Expected output: 1 2
+raze 1 2
+
+// Expected output: ,5
+raze 5
+
+// Where and til on booleans
+// Expected output: 0 2 4
+where 101010b
+
+v:5 3 9 1
+
+// Expected output: 0 1 2
+where v > 2
+
+// Expected output: 0 0 2
+where 2 0 1
+
+// Expected output: ,0
+where enlist 1b
+
+// Expected output: ,0
+til 1b
+
+// Expected output: `long$()
+til 0b
+
+// Expected output: 1 2 3 4 5 6 7 8 9 10
+1+til 10
+
+// Expected output: -5 -1 3
+-5+4*til 3
+
+// Sum, product, minimum, maximum, average
+// Expected output: 6
+sum 1 2 3
+
+// Expected output: 55
+sum 1+til 10
+
+// Expected output: 3628800
+prd 1+til 10
+
+// Expected output: 40
+max 20 10 40 30
+
+// Expected output: 10
+min 20 10 40 30
+
+L2:40 50
+
+// Expected output: 90
+sum L2
+
+// Expected output: 5
+sum 5
+
+// Expected output: 3.5
+sum 1 2.5
+
+// Expected output: 4
+sum 1 0N 3
+
+// Expected output: 2
+sum 1 2 3 > 1
+
+// Expected output: 0
+sum 0#0
+
+// Expected output: 1
+prd 0#0
+
+// Expected output: -0W
+max 0#0
+
+// Expected output: 0W
+min 0#0
+
+// Expected output: -0w
+max 0#0f
+
+// Expected output: 1
+max 0N 1
+
+// Expected output: 1
+min 0N 1
+
+// Expected output: "c"
+max "abc"
+
+// Expected output: 2.5
+avg 1 2 3 4
+
+// Expected output: 2f
+avg 1 0N 3
+
+// Expected output: 0n
+avg 0#0
+
+// Expected output: 4 6
+sum (1 2;3 4)
+
+// Expected output: 1 0N
+min (1 0N;5 6)
+
+// Expected output: 5 6
+max (1 0N;5 6)
+
+// Expected output: 9.223372e+18
+avg 9223372036854775806 9223372036854775806
+
+// Greater and lesser: | is the larger and & the smaller
+// Expected output: 43
+42|43
+
+// Expected output: 98.6
+98.6&101.9
+
+// Expected output: 2 2 2 3 4
+2|0 1 2 3 4
+
+// Expected output: 1 2 2
+1 2 3&2
+
+// Expected output: 2 2 3
+1 2 3|2
+
+// Expected output: 0b
+1b&0b
+
+// Expected output: 1b
+1b|0b
+
+// Expected output: 01000101b
+11010101b&01100101b
+
+// Expected output: 2
+1b|2
+
+// Expected output: 2f
+2&3.5
+
+// Expected output: "z"
+"a"|"z"
+
+// Expected output: "zrthur"
+"zaphod"|"arthur"
+
+// Expected output: "bb"
+"ab"|"ba"
+
+// Expected output: 0N
+0N&5
+
+// Expected output: 5
+0N|5
+
+// Expected output: 0N
+-42&0N
+
+// Expected output: 0w
+0w|0n
+
+// Expected output: 0n
+-0w&0n
+
+// Expected output: 0n
+0n|0N
+
+// Fill
+// Expected output: 1 0 3
+0^1 0N 3
+
+// Expected output: 0
+0^0N
+
+// Expected output: 1 5 3
+1 2 3^0N 5 0N
+
+L1:10 0N 30
+
+L2:100 200 0N
+
+// Expected output: 100 200 30
+L1^L2
+
+// Expected output: 1 0f
+0f^1 0n
+
+// Expected output: 1.5 0
+0^1.5 0n
+
+// Expected output: `a
+`x^`a
+
+// Drop and cut
+// Expected output: 3 4
+2_1 2 3 4
+
+// Expected output: 1 2
+-2_1 2 3 4
+
+// Expected output: `long$()
+5_1 2 3
+
+// Expected output: "cd"
+2_"abcd"
+
+// Expected output: ""
+2_"é!"
+
+// Expected output: 0 1 3 4
+(til 5)_2
+
+x_1:3
+
+// Expected output: 3
+x_1
+
+w:1 2 3
+
+// Expected output: 1 3
+w _ 1
+
+// Expected output: ,3
+2 _ w
+
+// Distinct, find and the set keywords
+// Expected output: 1 2 3 4 6 5
+distinct 1 2 3 2 3 4 6 4 3 5 6
+
+// Expected output: `a`b
+distinct `a`b`a
+
+// Expected output: "misp"
+distinct "mississippi"
+
+// Expected output: 1
+1001 1002 1003?1002
+
+// Expected output: 3
+1001 1002 1003?1004
+
+// Expected output: 2 0
+1001 1002 1003?1003 1001
+
+// Expected output: 1
+`a`b`c?`b
+
+// Expected output: 2
+"abc"?"c"
+
+// Expected output: 1
+1 0N 3?0N
+
+// Expected output: 10b
+1 4 in 1 2 3
+
+// Expected output: 1b
+`a in `a`b
+
+// Expected output: 1 3
+1 2 3 2 except 2
+
+// Expected output: 2 3
+1 2 3 inter 2 3 4
+
+// Expected output: 1 2 3
+1 2 union 2 3
+
+// Expected output: 1b
+5 within 1 10
+
+// Expected output: 110b
+1 5 11 within 1 10
+
+// Sorting
+// Expected output: 1 2 3
+asc 3 1 2
+
+// Expected output: 3 2 1
+desc 3 1 2
+
+// Expected output: 1 2 0
+iasc 3 1 2
+
+// Expected output: 0 2 1
+idesc 3 1 2
+
+w:5 3 9 1
+
+// Expected output: 1 3 5 9
+w[iasc w]
+
+// Expected output: 1 3 5 9
+asc w
+
+// Expected output: 0N 1 2
+asc 2 0N 1
+
+// Expected output: `a`b
+asc `b`a
+
+// Expected output: "abc"
+asc "cab"
+
+// Expected output: 0 2 1 3
+idesc 2 1 2 1
+
+// Expected output: 2 1 0
+iasc (3 1;1 2;1 1)
+
+// Expected output: `long$()
+iasc ()
+
+// Indexing at depth and @
+L:(1; (100; 200; (1000; 2000; 3000; 4000)))
+
+// Expected output: 1000
+L[1][2][0]
+
+// Expected output: 1000
+L[1;2;0]
+
+m:((11; 12; 13; 14); (21; 22; 23; 24); (31; 32; 33; 34))
+
+// Expected output: 11
+m[0;0]
+
+// Expected output: 12
+m[0;1]
+
+// Expected output: 23
+m[1;2]
+
+// Expected output: 11 21
+m[0 1;0]
+
+// Expected output: 0N
+(1 2;3 4)[5;0]
+
+// Expected output: 1
+1 2 3@0
+
+// Expected output: 1 3
+1 2 3@0 2
+
+// Expected output: 1
+@[1 2 3;0]
+
+// Expected output: 21 22 23 24
+@[m;1]
+
+// Expected output: 0N
+1 2 3@5
+
+// String, symbols from strings and casts
+// Expected output: "42"
+string 42
+
+// Expected output: ,"4"
+string 4
+
+// Expected output: "abc"
+string `abc
+
+a:2.0
+
+// Expected output: ,"2"
+string a
+
+// Expected output: `abc
+`$"abc"
+
+// Expected output: `Hello World
+`$"Hello World"
+
+// Expected output: `Life`the`Universe`and`Everything
+`$("Life";"the";"Universe";"and";"Everything")
+
+// Expected output: 42f
+`float$42
+
+// Expected output: 1 2f
+`float$1 2
+
+// Expected output: 12
+`long$12.345
+
+// Expected output: 2 3
+`long$1.5 2.5
+
+// Expected output: 011b
+`boolean$0 1 2
+
+// Expected output: 0b
+`boolean$0.0
+
+// Expected output: 1b
+`boolean$123
+
+// Expected output: 1b
+`boolean$-12.345
+
+// Integer division and remainder
+// Expected output: 3.5
+7 % 2
+
+// Expected output: 3
+7 div 2
+
+// Expected output: 1
+7 mod 2
+
+// Expected output: -4
+-7 div 2
+
+// Expected output: 1
+-7 mod 2
+
+// Expected output: 2
+-7 mod 3
+
+// Expected output: 1 2 2
+3 4 5 div 2
+
+// Expected output: 3 2 1
+7 div 2 3 4
+
+// Expected output: 1 1 1
+3 4 5 mod 2 3 4
+
+// Expected output: -4
+7 div -2
+
+// Expected output: -1
+7 mod -2
+
+// Expected output: 2
+7 div 2.5
+
+// Expected output: 3f
+7.5 div 2
+
+// Expected output: 2f
+7 mod 2.5
+
+// Expected output: 0.5
+-7 mod 2.5
+
+// Expected output: 0N
+7 div 0
+
+// Expected output: 0N
+7 mod 0
+
+// Expected output: 3
+div[7;2]
+
+// Exercises
+v:3 7 1 9 4
+
+// Expected output: 2
+sum v > 4
+
+// Expected output: 7 9
+v[where v > 4]
+
+x:1 0N 3 0N
+
+// Expected output: 1 0 3 0
+0^x
+
+// Expected output: 1 20 3 40
+10 20 30 40^x
+
+// Expected output: 3 1 2
+distinct 3 1 3 2 1
+
+// Expected output: 3
+3 1 3 2 1?2
+
+// Expected output: 5
+3 1 3 2 1?7
+
+// Expected output: 1 2 2
+`long$1.4 1.5 1.6
+
+// Expected output: 4
+`long$7%2

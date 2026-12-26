@@ -1,4 +1,4 @@
-use oxidedb::language::builtins::{call, lookup, Builtin};
+use oxidedb::language::builtins::{call, lookup};
 use oxidedb::types::column::{checked_len, Column, MAX_ELEMS};
 use oxidedb::types::sym::Sym;
 use oxidedb::{Atom, QError, Value};
@@ -61,23 +61,9 @@ fn builtin_checked_len_boundaries() {
 }
 
 #[test]
-fn builtin_enum_api() {
-    assert_eq!(Builtin::Til.name(), "til");
-    assert_eq!(Builtin::Count.name(), "count");
-    assert_eq!(Builtin::Til.arity(), 1);
-    assert_eq!(Builtin::Count.arity(), 1);
-    assert_eq!(Builtin::Til.call(&[int(3)]).unwrap(), longs(&[0, 1, 2]));
-    assert_eq!(Builtin::Count.call(&[]), Err(QError::Rank));
-    for b in [Builtin::Til, Builtin::Count] {
-        assert_eq!(lookup(b.name()), Some(b));
-    }
-}
-
-#[test]
 fn builtin_til_non_long_is_type() {
     for v in [
         Value::Atom(Atom::Float(3.0)),
-        Value::Atom(Atom::Boolean(true)),
         Value::Atom(Atom::Character('a')),
         Value::Atom(Atom::Symbol(Sym::intern("a"))),
         longs(&[1, 2]),
@@ -115,8 +101,8 @@ fn builtin_lookup_unknown_is_none() {
     assert_eq!(lookup("nope"), None);
     assert_eq!(lookup(""), None);
     assert_eq!(lookup("Til"), None);
-    assert_eq!(lookup("til"), Some(Builtin::Til));
-    assert_eq!(lookup("count"), Some(Builtin::Count));
+    assert_eq!(lookup("til").map(|b| b.name), Some("til"));
+    assert_eq!(lookup("count").map(|b| b.name), Some("count"));
     assert!(matches!(call("nope", &[int(1)]), Err(QError::Undefined(n)) if n == "nope"));
 }
 

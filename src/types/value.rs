@@ -1,8 +1,10 @@
 use super::atom::Atom;
 use super::column::Column;
 use crate::error::{QError, QResult};
+use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 /// The deepest a general list may nest (an atom or a vector is depth 0, a list is one more
@@ -69,6 +71,19 @@ pub enum Value {
 }
 
 impl Value {
+    pub fn vector(column: Column) -> Value {
+        Value::Vector(Rc::new(column))
+    }
+
+    /// Number of items in this value (1 for an atom, length for a vector or list).
+    pub fn item_count(&self) -> usize {
+        match self {
+            Value::Atom(_) => 1,
+            Value::Vector(c) => c.len(),
+            Value::List(l) => l.len(),
+        }
+    }
+
     /// q type code: negative for atoms, positive for vectors, 0 for a general list.
     pub fn type_code(&self) -> i8 {
         match self {
@@ -137,11 +152,37 @@ impl Value {
             return Err(QError::Limit(format!("nesting deeper than {max_depth}")));
         }
         if self.logical_size() > max_items as u64 {
-            return Err(QError::Limit(format!(
-                "value larger than {max_items} items"
-            )));
+            return Err(QError::too_many_items(max_items));
         }
         Ok(())
+    }
+
+    /// The early form of the size half of [`check_nesting`](Value::check_nesting), for a verb
+    /// about to build a list of `n` items: `'limit` when `n` alone puts it past
+    /// `MAX_LOGICAL_ITEMS`, so the items are never allocated. A result that collapses to a
+    /// vector has the (larger) element cap instead; `simple` says whether it will, and is only
+    /// asked when `n` is large.
+    pub(crate) fn check_len_before_build(n: usize, simple: impl FnOnce() -> bool) -> QResult<()> {
+        // the list itself counts 1, and every item at least 1
+        if n >= MAX_LOGICAL_ITEMS && !simple() {
+            return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+        }
+        Ok(())
+    }
+
+    /// Whether the items of `parts` (an atom is one item; a vector or list contributes its
+    /// items) are all atoms of one type, which is when [`from_items`](Value::from_items) gives
+    /// a vector. Nothing is allocated.
+    pub(crate) fn items_are_simple<'a>(parts: impl IntoIterator<Item = &'a Value>) -> bool {
+        let mut kind = None;
+        let mut same = |t: i8| *kind.get_or_insert(t) == t;
+        parts.into_iter().all(|p| match p {
+            Value::Atom(a) => same(a.type_code()),
+            Value::Vector(c) => c.is_empty() || same(-c.type_code()),
+            Value::List(l) => l
+                .iter()
+                .all(|x| matches!(x, Value::Atom(a) if same(a.type_code()))),
+        })
     }
 
     /// [`from_items`](Value::from_items) under the [`check_nesting`](Value::check_nesting) guard:
@@ -163,7 +204,7 @@ impl Value {
             })
             .collect();
         match atoms.as_deref().and_then(Column::from_atoms) {
-            Some(col) => Value::Vector(Rc::new(col)),
+            Some(col) => Value::vector(col),
             None => Value::List(Rc::new(items)),
         }
     }
@@ -183,6 +224,47 @@ impl PartialEq for Value {
 }
 
 impl Eq for Value {}
+
+impl Value {
+    /// Atoms before vectors before general lists, which `==` already keeps apart.
+    fn rank(&self) -> u8 {
+        match self {
+            Value::Atom(_) => 0,
+            Value::Vector(_) => 1,
+            Value::List(_) => 2,
+        }
+    }
+}
+
+/// Same shape: by value (see `Atom` and `Column`), lists item by item with a prefix first.
+impl Ord for Value {
+    fn cmp(&self, other: &Value) -> Ordering {
+        match (self, other) {
+            (Value::Atom(a), Value::Atom(b)) => a.cmp(b),
+            (Value::Vector(a), Value::Vector(b)) => a.cmp(b),
+            (Value::List(a), Value::List(b)) if Rc::ptr_eq(a, b) => Ordering::Equal,
+            (Value::List(a), Value::List(b)) => a.cmp(b),
+            _ => self.rank().cmp(&other.rank()),
+        }
+    }
+}
+
+impl PartialOrd for Value {
+    fn partial_cmp(&self, other: &Value) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Hash for Value {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.rank().hash(state);
+        match self {
+            Value::Atom(a) => a.hash(state),
+            Value::Vector(c) => c.hash(state),
+            Value::List(items) => items.hash(state),
+        }
+    }
+}
 
 impl PartialEq<Atom> for Value {
     fn eq(&self, other: &Atom) -> bool {

@@ -36,4 +36,9 @@ impl QError {
     pub fn parse(detail: impl Into<String>) -> Self {
         QError::Parse(detail.into())
     }
+
+    /// The `'limit` for a value holding more than `max` items.
+    pub fn too_many_items(max: usize) -> Self {
+        QError::Limit(format!("value larger than {max} items"))
+    }
 }

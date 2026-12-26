@@ -1,6 +1,6 @@
 # Chapter 3: Vectors and Lists
 
-So far every value has been a single atom. Real data comes in bunches: a week of temperatures, a column of prices, the names of your customers. O is an array language, so a list of values is as easy to write as a single one, and later chapters build tables and queries out of such lists. This chapter is in progress: it covers how to write vectors, store them, compute with them, compare them and pick items out of them, how to build general lists that mix types or nest, and ends with a list of what is still to come.
+So far every value has been a single atom. Real data comes in bunches: a week of temperatures, a column of prices, the names of your customers. O is an array language, so a list of values is as easy to write as a single one, and later chapters build tables and queries out of such lists. This chapter covers how to write vectors, store them, compute with them, compare them, pick items out of them and change them, how to build general lists that mix types or nest, and how every kind of value prints. It ends with exercises and a list of what is still to come.
 
 ## Why Vectors?
 
@@ -115,7 +115,6 @@ oxidedb> 2*-1
 The most common trap is a variable. With `x:1 2 3`, `x -1` is **not** subtraction: a name is a value too, so `x -1` is two values side by side, and a value followed by a value is application. Here that means indexing `x` with `-1`, which is out of range, so the answer is a null (Indexing below explains why). `x - 1` and `x-1` subtract:
 ```
 oxidedb> x:1 2 3
-1 2 3
 oxidedb> x -1
 0N
 oxidedb> x - 1
@@ -127,22 +126,28 @@ When in doubt, put spaces around the minus you mean as an operator.
 
 ## Storing Vectors in Variables
 
-A vector is a value like any other, so you can assign it to a variable. Assignment returns the vector, and chained assignment gives both names the same value:
+A vector is a value like any other, so you can assign it to a variable. An assignment prints nothing, and chained assignment gives both names the same value:
 ```
 oxidedb> v:1 2 3
-1 2 3
 oxidedb> v
 1 2 3
 oxidedb> a:b:10 20
-10 20
 oxidedb> b
 10 20
 oxidedb> name:"Alice"
-"Alice"
 oxidedb> tags:`red`green
-`red`green
 ```
 Reading a variable does not copy the data, so storing a big vector under several names is cheap.
+
+A semicolon between two expressions (Chapter 2) runs them left to right on one line, and the line prints the last value. A trailing semicolon prints nothing, so the second line below shows no output:
+
+```
+oxidedb> p:1 2 3;q:p*2;p+q
+3 6 9
+oxidedb> p;q;
+```
+
+Inside parentheses or square brackets a semicolon separates the items of a list or the arguments of a call instead (General Lists below).
 
 Parentheses group a vector as they group anything else, and a trailing comment is ignored:
 ```
@@ -273,7 +278,6 @@ oxidedb> x -1 + 1
 ### Variables in arithmetic
 ```
 oxidedb> c:20 25 30
-20 25 30
 oxidedb> 32 + c * 9 % 5
 68 77 86f
 ```
@@ -306,9 +310,7 @@ oxidedb> 1 2 3 = 1 2
 The answer is a value like any other, so you can store it:
 ```
 oxidedb> v:1 2 3
-1 2 3
 oxidedb> m:v>1
-011b
 oxidedb> m
 011b
 ```
@@ -379,7 +381,7 @@ oxidedb> (0.5+0.25) = 0.75
 ```
 Sums of halves and quarters are exact in binary, so that last one is true.
 
-You may be tempted to count how many items match, for example how many entries of `v>1` are true. That needs a way to add up a vector, which does not exist yet, so for now the boolean vector is the answer.
+You may be tempted to count how many items match, for example how many entries of `v>1` are true. Adding up a vector is `sum`, in Chapter 4; for now the boolean vector is the answer.
 
 ## `til` and `count`
 
@@ -407,7 +409,7 @@ oxidedb> count til 3 + 2
 oxidedb> 10 * til 3
 0 10 20
 ```
-The argument can also go in square brackets, `til[5]`, which is the same thing written the way you write a call with several arguments. A function that wants one argument is a `'rank` error with two or none. `til` of a negative number or the null is a `'domain` error, and of anything but a long a `'type` error:
+The argument can also go in square brackets, `til[5]`, which is the same thing written the way you write a call with several arguments. A function that wants one argument is a `'rank` error with two or none. `til` of a negative number or the null is a `'domain` error, and of anything but a long or a boolean a `'type` error:
 ```
 oxidedb> til[5]
 0 1 2 3 4
@@ -420,7 +422,7 @@ oxidedb> til 2.5
 oxidedb> til[]
 'rank
 ```
-(In q, `til 1b` is `,0` and `til[]` passes a null argument; O reports `'type` and `'rank`.) A name like `til` belongs to the language, so you cannot assign to it, and on its own it is not yet a value you can print:
+(In q, `til[]` is a `'type` error; O reports `'rank`.) A name like `til` belongs to the language, so you cannot assign to it, and on its own it is not yet a value you can print:
 ```
 oxidedb> til:3
 'parse: cannot assign to builtin til
@@ -433,7 +435,6 @@ oxidedb> til
 A vector is applied to an index to get items out of it. Counting starts at 0. You can write the index in brackets or put it after the name; a single index gives an item, and a vector of indexes gives a vector of items:
 ```
 oxidedb> v:10 20 30
-10 20 30
 oxidedb> v[1]
 20
 oxidedb> v 1
@@ -445,7 +446,6 @@ oxidedb> v 0 2
 oxidedb> v[til 3]
 10 20 30
 oxidedb> i:2
-2
 oxidedb> v i
 30
 ```
@@ -504,45 +504,41 @@ oxidedb> j
 ```
 
 ### What cannot be indexed
-The index must be a long or a boolean (or a vector of them); a float, symbol or character index is a `'type` error. An atom cannot be indexed either: `x 1` with `x:5` is a `'type` error (q treats a number applied to an argument as a file handle, which O does not imitate). A single index is all a vector takes; more is a `'rank` error (q says `'type`). Empty brackets give the vector back:
+The index must be a long or a boolean (or a vector of them); a float, symbol or character index is a `'type` error. An atom cannot be indexed either: `x 1` with `x:5` is a `'type` error (q treats a number applied to an argument as a file handle, which O does not imitate). A single index is all a vector takes; more is a `'type` error. Empty brackets give the vector back:
 ```
 oxidedb> v[1.0]
 'type
 oxidedb> x:5
-5
 oxidedb> x 1
 'type
 oxidedb> v[0;1]
-'rank
+'type
 oxidedb> v[]
 10 20 30
 ```
 
 ## Changing items
 
-An index on the left of a colon replaces those items. The statement's value is what the index reads afterwards, so `5` here, and the vector itself has changed:
+An index on the left of a colon replaces those items. Like any assignment it prints nothing; the vector itself has changed:
 ```
 oxidedb> d:10 20 30
-10 20 30
 oxidedb> d[0]:5
-5
 oxidedb> d
 5 20 30
 ```
 Several items change at once with a vector of indexes. A vector of values goes in pairwise, and a single value is used for every index:
 ```
 oxidedb> d[0 2]:7 8
-7 8
 oxidedb> d
 7 20 8
 oxidedb> d[1 2]:0
-0 0
 oxidedb> d
 7 0 0
 ```
-If an index is repeated, the last value wins, and the statement's value is read back from the vector, so it shows the winner twice:
+If an index is repeated, the last value wins. The statement's value is read back from the vector, so `x` holds the winner twice:
 ```
-oxidedb> d[0 0]:1 2
+oxidedb> x:d[0 0]:1 2
+oxidedb> x
 2 2
 oxidedb> d
 2 0 0
@@ -550,9 +546,7 @@ oxidedb> d
 The copy stays unchanged. Giving a vector a second name does not copy it until one of the two is changed, and then only the one you changed is different:
 ```
 oxidedb> e:d
-2 0 0
 oxidedb> d[0]:99
-99
 oxidedb> d
 99 0 0
 oxidedb> e
@@ -568,9 +562,7 @@ oxidedb> d
 Strings are vectors of characters, so they change in the same way:
 ```
 oxidedb> t:"abc"
-"abc"
 oxidedb> t[0]:"x"
-"x"
 oxidedb> t
 "xbc"
 ```
@@ -584,7 +576,6 @@ oxidedb> d[0]:1.5
 oxidedb> d[1]:`a
 'type
 oxidedb> f:1.5 2.5
-1.5 2.5
 oxidedb> f[0]:1
 'type
 oxidedb> d
@@ -614,7 +605,6 @@ So a read is forgiving and a write is strict. To make a vector longer, join to i
 Only a name can have its items changed. The name must hold a vector or a list: an atom is a `'type` error, and a name with no value is the same error a read gives (q instead treats a name it does not know as an empty list and says `'length`; O reports the name, which is almost always a typo). Empty brackets, `d[]:9`, change every item. Changing an item of an item (`d[0][1]:5`), several indexes in one bracket and the combined forms such as `d[0]+:1` are not supported yet:
 ```
 oxidedb> y:5
-5
 oxidedb> y[0]:1
 'type
 oxidedb> nothing[0]:1
@@ -624,7 +614,6 @@ oxidedb> d[0][1]:2
 oxidedb> d[0]+:1
 'nyi: compound assignment
 oxidedb> d[]:9
-9 9 9
 ```
 
 ## Take (`#`)
@@ -777,7 +766,6 @@ oxidedb> count 1 2
 The items are evaluated from the right, like everything else, so an assignment in one item is seen by the items on its left:
 ```
 oxidedb> x:5
-5
 oxidedb> (x:1;x)
 1 5
 oxidedb> x
@@ -838,9 +826,6 @@ Inside another list it shows as `()`.
 `count` counts the items, and indexing works as for a vector: an atom index gives an item, a vector of indexes gives a new list, normalised again (so if the chosen items share a type the result is a vector):
 ```
 oxidedb> l:(1;`a;2.5)
-1
-`a
-2.5
 oxidedb> count l
 3
 oxidedb> l 1
@@ -865,7 +850,6 @@ oxidedb> (`a;1) 7
 oxidedb> (1 2;3 4) 7
 `long$()
 ```
-Indexing a list with two indexes, `l[0;1]`, is not supported yet.
 
 ### Everything else works through lists
 Arithmetic and comparison go item by item, into nested lists. Take and join treat the items like the elements of a vector, and join is how a long and a float make a general list (`1,2.5` above):
@@ -886,6 +870,36 @@ oxidedb> (1;2.5) = (1;2.5)
 11b
 ```
 Adding to a symbol is still a `'type` error, so `(1;`a)+1` fails. A list item that is left out, as in `(1;;2)`, is not supported yet.
+
+## How Values Print
+
+Every value prints in a form that tells you its type, and you can type most of what you see back in:
+
+- A vector prints its items separated by spaces, with no brackets. An atom is the bare item, and a **one-item list** has a leading comma, which is how `5` and `,5` differ. This holds for every type.
+- A float vector whose items are all whole numbers ends in `f`, because without it `1 2 3` would read back as longs. Any other float vector needs no mark.
+- Booleans are glued (`101b`), strings are in double quotes, symbols start with a backtick, and each type has its own null: `0N`, `0n`, the null symbol, a blank character.
+- An empty vector prints its type, as in `` `float$() ``, except an empty string, which is `""`.
+- A general list prints one item per line, a list of equal-length vectors prints as aligned rows, and `()` prints nothing.
+
+```
+oxidedb> 5
+5
+oxidedb> enlist 5
+,5
+oxidedb> enlist `a
+,`a
+oxidedb> 1 2 3f
+1 2 3f
+oxidedb> 1 2.5 3
+1 2.5 3
+oxidedb> 0#1 2.5
+`float$()
+oxidedb> 1 0N 3
+1 0N 3
+oxidedb> (1;`a)
+1
+`a
+```
 
 ## Unfinished Business
 
@@ -950,11 +964,13 @@ These parts of the chapter will be added as the features arrive. None of them wo
 - A null inside a float vector is `0n`
 - `= <> < <= > >=` compare item by item and give booleans (`1b`, or a boolean vector like `101b`); null equals null and sorts lowest; comparing across kinds is `'type`; `=` asks, `:` assigns
 - `til n` makes `0 .. n-1` and `count` counts items; a name is applied to everything on its right (`til 3+2` is `til 5`), or to its brackets (`til[5]`)
-- `v[i]` and `v i` index a vector: an atom for an atom index, a vector for a vector of indexes; out of range or negative gives the type's null, never an error; an atom cannot be indexed, and too many indexes are `'rank`
+- `v[i]` and `v i` index a vector: an atom for an atom index, a vector for a vector of indexes; out of range or negative gives the type's null, never an error; an atom cannot be indexed, and more than one index is `'type`
 - `neg` negates, as O's leading minus does
 - `+ - * %` work item by item on vectors: an atom is paired with every item, two vectors pair up if they have the same length (`'length` otherwise), `%` gives floats, and symbols and strings are `'type`
 - `n#v` takes the first `n` items (wrapping; negative from the end; an atom repeats); `x,y` joins and never converts types, so `1,2.5` is a general list
 - `(a;b;c)` builds a general list, evaluated right to left; items of one atom type collapse to a vector (`(1;2;3)` is `1 2 3`), anything else stays a list (type 0) that prints one item per line; `(1)` is just `1`, `()` is the empty list and prints nothing, and `enlist` makes a one-item list
 - A list of equal-length vectors prints as aligned columns; an out-of-range index into a list gives the null of the first item's type
 - `v[i]:x` replaces items in place (`v[0 2]:7 8` pairwise, `v[0 2]:9` for every index, the last of a repeated index wins) and a copy made with another name is not changed; the value must have the vector's exact type (`'type`, never converted) and an out-of-range index is `'length` where a read gives a null
+- Statements run left to right (`p:1 2 3;q:p*2;p+q`); a trailing `;` prints nothing
+- A one-item list prints with a leading comma, a whole-number float vector ends in `f`, an empty vector prints its type
 - General lists are done; changing an item of an item, adverbs and functions are still to come

@@ -55,6 +55,14 @@ pub enum Verb {
     Take,
     Join,
     Key,
+    Or,
+    And,
+    Match,
+    Fill,
+    Find,
+    Drop,
+    At,
+    Cast,
 }
 
 impl Verb {
@@ -74,6 +82,14 @@ impl Verb {
             Verb::Take => "#",
             Verb::Join => ",",
             Verb::Key => "!",
+            Verb::Or => "|",
+            Verb::And => "&",
+            Verb::Match => "~",
+            Verb::Fill => "^",
+            Verb::Find => "?",
+            Verb::Drop => "_",
+            Verb::At => "@",
+            Verb::Cast => "$",
         }
     }
 }

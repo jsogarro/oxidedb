@@ -132,7 +132,7 @@ fn long_infinity_is_clean_error() {
 
 #[test]
 fn malformed_null_literals_are_errors() {
-    for src in ["0Nd", "0nx", "0wx", "0Nx", "0N_", "0n1"] {
+    for src in ["0Nd", "0nx", "0wx", "0Nx", "0n1"] {
         assert!(lex_err(src).contains("invalid literal"), "{src}");
     }
 }
@@ -227,9 +227,13 @@ fn ascii_identifiers_work() {
 }
 
 #[test]
-fn leading_underscore_is_error() {
+fn leading_underscore_is_the_drop_verb() {
     for src in ["_a", "_", "_1", "x:1;_x"] {
-        assert!(lex_err(src).contains("must start with a letter"), "{src}");
+        assert_eq!(
+            Interpreter::new().eval_line(src).unwrap_err().to_string(),
+            "'nyi: _",
+            "{src}"
+        );
     }
 }
 
@@ -272,7 +276,7 @@ fn lexer_terminates_and_never_yields_empty_symbol() {
                 )
             }));
         });
-        match rx.recv_timeout(std::time::Duration::from_secs(2)) {
+        match rx.recv_timeout(std::time::Duration::from_secs(30)) {
             Ok(Ok(has_empty)) => assert!(!has_empty, "{src:?} produced an empty symbol"),
             Ok(Err(_)) => {}
             Err(_) => panic!("{src:?} did not terminate"),

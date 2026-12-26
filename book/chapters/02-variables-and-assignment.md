@@ -8,10 +8,9 @@ The syntax for assignment is simple: `variable:value`
 
 ```
 oxidedb> x:5
-5
 ```
 
-When you assign a value to a variable, O returns the value that was assigned. (q prints nothing for an assignment; O currently shows the assigned value.) The variable `x` now contains the value `5`.
+An assignment prints nothing, as in q. The variable `x` now contains the value `5`.
 
 ## Retrieving Variable Values
 
@@ -32,17 +31,14 @@ Variable names in O follow these rules:
 Valid variable names:
 ```
 oxidedb> myVar:10
-10
 oxidedb> total_count:42
-42
 oxidedb> x1:100
-100
 ```
 
-A leading underscore is rejected:
+A leading underscore is the drop verb, not part of a name, so it cannot start one:
 ```
 oxidedb> _a:1
-'parse: invalid identifier: a name must start with a letter, not '_'
+'nyi: _
 ```
 
 A name that starts with a digit is an error: a number glued to a letter is an invalid literal.
@@ -57,9 +53,7 @@ Variables can be used in arithmetic expressions just like literal values:
 
 ```
 oxidedb> y:10
-10
 oxidedb> z:x+y
-15
 oxidedb> z
 15
 ```
@@ -67,9 +61,7 @@ oxidedb> z
 Remember that expressions are evaluated right-to-left:
 ```
 oxidedb> a:3
-3
 oxidedb> b:a*2+1
-9
 oxidedb> b
 9
 ```
@@ -81,11 +73,8 @@ This is evaluated as `a * (2 + 1)` = `3 * 3` = `9`
 You can use multiple variables together:
 ```
 oxidedb> width:5
-5
 oxidedb> height:3
-3
 oxidedb> area:width*height
-15
 oxidedb> area
 15
 ```
@@ -93,11 +82,8 @@ oxidedb> area
 Variables can also store floating-point numbers:
 ```
 oxidedb> pi:3.14159
-3.14159
 oxidedb> radius:2.5
-2.5
 oxidedb> circumference:2*pi*radius
-15.70795
 ```
 
 ## Variable Reassignment
@@ -105,9 +91,7 @@ oxidedb> circumference:2*pi*radius
 You can change the value of a variable by assigning to it again:
 ```
 oxidedb> counter:1
-1
 oxidedb> counter:counter+1
-2
 oxidedb> counter
 2
 ```
@@ -116,10 +100,9 @@ In the expression `counter:counter+1`, the right side (`counter+1`) is evaluated
 
 ## Chained Assignment and Assignment Inside Expressions
 
-Assignment is an expression, and it returns the assigned value. That lets you chain it, and use it in the middle of a larger expression:
+Assignment is an expression: it has the assigned value, even though a line that is only an assignment prints nothing. That lets you chain it, and use it in the middle of a larger expression, which does print:
 ```
 oxidedb> p:q:7
-7
 oxidedb> p
 7
 oxidedb> q
@@ -141,7 +124,7 @@ oxidedb> apples
 oxidedb> total:0;total:total+10;total:total*2;total
 20
 ```
-A semicolon at the end of the line means "run it, and print nothing". That is the way to store a value without seeing it echoed. Empty statements, as in `1;;2`, are skipped:
+A semicolon at the end of the line means "run it, and print nothing", for any expression, not only an assignment. A line whose last statement is an assignment (`a:1;b:2`) prints nothing as well. Empty statements, as in `1;;2`, are skipped:
 ```
 oxidedb> pears:3;
 oxidedb> pears
@@ -164,9 +147,7 @@ A semicolon inside parentheses or square brackets is not a statement separator: 
 In the REPL, variables persist until you exit the session:
 ```
 oxidedb> age:25
-25
 oxidedb> initial:"A"
-"A"
 oxidedb> age
 25
 oxidedb> initial
@@ -176,7 +157,6 @@ oxidedb> initial
 A double-quoted value with several characters is a string, a list of characters. It can be stored like any other value (Chapter 3 covers strings and other lists):
 ```
 oxidedb> name:"Alice"
-"Alice"
 oxidedb> name
 "Alice"
 ```
@@ -187,15 +167,10 @@ Variables can store any atom (integer, float, boolean, character or symbol; Chap
 
 ```
 oxidedb> number:42
-42
 oxidedb> decimal:3.14
-3.14
 oxidedb> flag:1b
-1b
 oxidedb> letter:"X"
-"X"
 oxidedb> tag:`red
-`red
 ```
 
 Here `` `red `` is a symbol, a name written with a leading backtick; Chapter 3 explains symbols.
@@ -203,11 +178,8 @@ Here `` `red `` is a symbol, a name written with a leading backtick; Chapter 3 e
 O handles type conversions automatically in mixed expressions:
 ```
 oxidedb> int_val:5
-5
 oxidedb> float_val:2.0
-2f
 oxidedb> result:int_val*float_val
-10f
 oxidedb> result
 10f
 ```
@@ -232,7 +204,7 @@ oxidedb> undefined_variable
 
 - Use `:` for assignment: `variable:value`
 - Variable names are case-sensitive and start with a letter
-- Assignment returns its value, so `x:y:7` and `(a:1)+2` work
+- A line that is an assignment prints nothing, but the assignment has a value, so `x:y:7` and `(a:1)+2` work
 - Variables can be used in expressions like literal values
 - Right-to-left evaluation applies to expressions with variables
 - Variables persist throughout the REPL session

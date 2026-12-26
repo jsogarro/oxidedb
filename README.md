@@ -20,7 +20,7 @@ OxideDB aims to provide the power and expressiveness of Q/KDB+ with Rust's memor
 
 ### Prerequisites
 
-- Rust 1.78 or later (`Cargo.lock` is version 4)
+- Rust 1.88 or later (`Cargo.lock` is version 4)
 - Cargo
 
 ### Building
@@ -80,6 +80,9 @@ Phase 1 of the O language implementation is **complete** with a fully functional
 - ✅ **Item assignment**: `v[0]:5`, `v[0 2]:7 8`, copy-on-write, exact types (no promotion)
 - ✅ **Take and join**: `2#1 2 3` is `1 2`, `1 2,3 4` is `1 2 3 4`
 - ✅ **Comparison**: `= <> < <= > >=` on atoms and vectors (`1 2 3 = 1 5 3` is `101b`)
+- ✅ **Operators**: `| & ~ ^ ? _ $ @` (max, min, match, fill, find, drop, cast, index)
+- ✅ **Depth indexing**: `l[i;j]` into nested general lists
+- ✅ **Core keywords**: `first last reverse where null not raze asc desc iasc idesc distinct in except inter union within div mod string`
 - ✅ **Interactive REPL**: Full-featured environment with command history and error handling
 - ✅ **File Execution**: Run .o script files with line-by-line execution and error reporting
 - ✅ **Testing**: integration and property tests, plus tests that run every example in the book
@@ -97,23 +100,25 @@ Phase 1 of the O language implementation is **complete** with a fully functional
 
 #### Phase 2: Vectors and Lists (book Chapter 3) 🚧 **IN PROGRESS**
 - ✅ Vector literals (`1 2 3`, `1 2.5 3`, `101b`, `` `a`b ``, `"abc"`), symbol atoms and vector arithmetic
-- ✅ `til`, `count`, `neg` and `enlist`
+- ✅ `til`, `count`, `neg`, `enlist`, and the aggregates `sum`, `prd`, `min`, `max` and `avg`
 - ✅ General lists (`(1;`a;2.5)`, `(1 2;3 4)`, `()`): mixed and nested items, normalised to a vector when the items share a type, printed as q does
 - ✅ Take and join (`#`, `,`)
 - ✅ Indexing (`v[i]`, `v i`, `v[0 2]`; out of range gives a null)
 - ✅ Item assignment (`v[i]:x`, `v[0 2]:7 8`; the value must have the vector's type, out of range is `'length`, a shared copy is unchanged)
-- ⏳ Slicing
+- ✅ Slicing: take (`n#x`), drop, cut and delete (`x_y`)
 - ✅ Vector arithmetic (`+ - * %` on atoms and vectors)
 - ✅ Comparison verbs in the language (`= <> < <= > >=`, giving booleans and boolean vectors)
 - ⏳ Type-preserving operations
 
-#### Phase 3: Dictionaries and Tables (book Chapter 4)
+#### Phase 3: Dictionaries and Tables (book Chapter 5)
+
 - ⏳ Dictionary implementation
 - ⏳ Table as collection of named columns
 - ⏳ Basic table operations (select, update, insert)
 - ⏳ Simple queries
 
-#### Phase 4: Functions and Control Flow (book Chapter 5)
+#### Phase 4: Functions and Control Flow (book Chapter 6)
+
 - ⏳ Function definition and application
 - ⏳ Conditionals and loops
 - ⏳ Error handling
@@ -137,10 +142,8 @@ oxidedb> 2 + 3
 5
 oxidedb> 1 + 2 * 3    // Right-to-left: 1 + (2 * 3) = 7
 7
-oxidedb> x:10         // Variable assignment
-10
+oxidedb> x:10         // Variable assignment prints nothing, as in q
 oxidedb> y:x*2        // Using variables
-20
 oxidedb> y
 20
 oxidedb> 2.5 + 1.5    // Float arithmetic
@@ -152,7 +155,6 @@ oxidedb> 1 2 3 + 10   // Arithmetic applies to every item
 oxidedb> 1 2 3 = 1 5 3   // Comparison gives a boolean vector
 101b
 oxidedb> v:til 3+2       // A name applies to everything on its right
-0 1 2 3 4
 oxidedb> v 0 2           // Indexing
 0 2
 oxidedb> v[9]            // Out of range is a null, not an error
@@ -184,12 +186,15 @@ Complete guide to the O programming language located in `/book/`:
 - **Chapter 1**: Atoms and Basic Arithmetic
 - **Chapter 2**: Variables and Assignment (including several statements on a line with `;`)
 - **Chapter 3**: Vectors and Lists (in progress: vector literals, arithmetic, comparison, `til`, `count`, `enlist`, indexing, item assignment, general lists, take and join)
+- **Chapter 4**: Operators and Core Keywords
 
 ### Executable Examples
 Run interactive examples from the book:
 ```bash
 cargo run -- book/examples/01-atoms-and-arithmetic.o
 cargo run -- book/examples/02-variables-and-assignment.o
+cargo run -- book/examples/03-vectors-and-lists.o
+cargo run -- book/examples/04-operators-and-keywords.o
 ```
 
 ## Architecture
@@ -217,11 +222,10 @@ While O is inspired by Q, there are some important differences:
 - **Language Name**: O (instead of Q)
 - **File Extension**: `.o` files (instead of `.q`)
 - **Division Operator**: `%` (as in q): always returns a float, and division by zero follows IEEE 754 (`1%0` is `0w`)
-- **Deliberate deviations**: integer overflow is an error (q wraps around), and an out-of-range float literal such as `1e999` is an error. Nulls (`0N`, `0n`) propagate through arithmetic.
+- **Deliberate deviations**: integer overflow is an error (q wraps around), and an out-of-range float literal such as `1e999` is an error. Nulls (`0N`, `0n`) propagate through arithmetic. The others, such as comparing a character with a number being a type error, are listed per operator in `docs/architecture.md`.
 - **Exit Commands**: `\\` is q's; `exit` and `quit` are O conveniences
 - **Right-to-Left Evaluation**: as in q
 - **Booleans in arithmetic**: `1b+1` is `2` in both; `1b+1b` is an int in q and a long in O
-- **Assignment echo**: q prints nothing for `x:5`; O shows the value
 
 ## References
 

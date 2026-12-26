@@ -201,7 +201,7 @@ fn glist_singleton_paren_is_not_list() {
     assert_eq!(eval("(1 2)"), eval("1 2"));
     assert_eq!(eval("(`a)"), eval("`a"));
     assert_eq!(eval("(1+2)"), Atom::Integer(3));
-    assert_eq!(eval("(x:4)"), Atom::Integer(4));
+    assert_eq!(eval("1+(x:4)"), Atom::Integer(5));
 }
 
 #[test]
@@ -297,10 +297,8 @@ fn glist_indexing() {
     // errors as for vectors
     assert_eq!(i.eval_line("l 0.5"), Err(QError::Type));
     assert_eq!(i.eval_line("l `a"), Err(QError::Type));
-    assert_eq!(
-        i.eval_line("l[0;1]"),
-        Err(QError::Nyi("depth indexing".into()))
-    );
+    // l[0] is an atom, which a second index cannot enter
+    assert_eq!(i.eval_line("l[0;1]"), Err(QError::Type));
 }
 
 #[test]
@@ -360,10 +358,8 @@ fn glist_nesting_depth_is_capped() {
 #[test]
 fn glist_names_a_list_and_reads_it_back() {
     let mut i = Interpreter::new();
-    assert_eq!(
-        i.eval_line("l:(1;`a)").unwrap().unwrap().to_string(),
-        "1\n`a"
-    );
+    assert_eq!(i.eval_line("l:(1;`a)").unwrap(), None);
+    assert_eq!(i.eval_line("l").unwrap().unwrap().to_string(), "1\n`a");
     assert_eq!(i.eval_line("count l").unwrap(), Some(eval("2")));
     assert_eq!(i.eval_line("l,l").unwrap().unwrap().type_code(), 0);
 }

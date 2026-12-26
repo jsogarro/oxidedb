@@ -1,7 +1,9 @@
 use super::display::write_escaped;
 use super::sym::Sym;
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
+use std::cmp::Ordering;
 use std::fmt;
+use std::hash::{Hash, Hasher};
 
 #[derive(Debug, Clone)]
 pub enum Atom {
@@ -31,6 +33,24 @@ pub(crate) fn float_eq(a: f64, b: f64) -> bool {
     a == b || (a.is_nan() && b.is_nan())
 }
 
+/// Null sorts below everything, including -0w, and equals itself; `0f` and `-0f` tie.
+pub(crate) fn float_order(a: f64, b: f64) -> Ordering {
+    a.partial_cmp(&b)
+        .unwrap_or_else(|| b.is_nan().cmp(&a.is_nan()))
+}
+
+/// The bits `float_eq` equates identically: every NaN as one value, `-0f` as `0f`.
+pub(crate) fn float_key(x: f64) -> u64 {
+    let canonical = if x.is_nan() {
+        f64::NAN
+    } else if x == 0.0 {
+        0.0
+    } else {
+        x
+    };
+    canonical.to_bits()
+}
+
 /// Nulls compare equal (`0n` equals `0n`), unlike derived IEEE equality.
 impl PartialEq for Atom {
     fn eq(&self, other: &Atom) -> bool {
@@ -56,6 +76,61 @@ impl PartialEq for Atom {
 }
 
 impl Eq for Atom {}
+
+/// Atoms of one type order by value, with the typed null lowest (as in `ops/compare.rs`);
+/// atoms of different types order by type code, which `==` already keeps apart.
+impl Ord for Atom {
+    fn cmp(&self, other: &Atom) -> Ordering {
+        let by_type = self.type_code().cmp(&other.type_code());
+        if by_type != Ordering::Equal {
+            return by_type;
+        }
+        match (self, other) {
+            (Atom::Boolean(a), Atom::Boolean(b)) => a.cmp(b),
+            (Atom::Integer(a), Atom::Integer(b)) => a.cmp(b),
+            (Atom::Float(a), Atom::Float(b)) => float_order(*a, *b),
+            (Atom::Character(a), Atom::Character(b)) => a.cmp(b),
+            (Atom::Symbol(a), Atom::Symbol(b)) => a.cmp(b),
+            (Atom::Date(a), Atom::Date(b)) => a.cmp(b),
+            (Atom::Time(a), Atom::Time(b)) => a.cmp(b),
+            (Atom::Timestamp(a), Atom::Timestamp(b)) => a.cmp(b),
+            // A temporal null shares its type code with the type's values and sorts below them.
+            (
+                Atom::NullDate | Atom::NullTime | Atom::NullTimestamp,
+                Atom::Date(_) | Atom::Time(_) | Atom::Timestamp(_),
+            ) => Ordering::Less,
+            (
+                Atom::Date(_) | Atom::Time(_) | Atom::Timestamp(_),
+                Atom::NullDate | Atom::NullTime | Atom::NullTimestamp,
+            ) => Ordering::Greater,
+            _ => Ordering::Equal,
+        }
+    }
+}
+
+impl PartialOrd for Atom {
+    fn partial_cmp(&self, other: &Atom) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Hash for Atom {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        // the null temporals take the variant tag only, matching `==`
+        std::mem::discriminant(self).hash(state);
+        match self {
+            Atom::Boolean(a) => a.hash(state),
+            Atom::Integer(a) => a.hash(state),
+            Atom::Float(a) => float_key(*a).hash(state),
+            Atom::Character(a) => a.hash(state),
+            Atom::Date(a) => a.hash(state),
+            Atom::Time(a) => a.hash(state),
+            Atom::Timestamp(a) => a.hash(state),
+            Atom::Symbol(a) => a.hash(state),
+            Atom::NullDate | Atom::NullTime | Atom::NullTimestamp => {}
+        }
+    }
+}
 
 impl Atom {
     pub fn type_code(&self) -> i8 {
@@ -161,6 +236,8 @@ impl fmt::Display for Atom {
         match self {
             Atom::Boolean(b) => write!(f, "{}", if *b { "1b" } else { "0b" }),
             Atom::Integer(i64::MIN) => write!(f, "0N"),
+            Atom::Integer(i64::MAX) => write!(f, "0W"),
+            Atom::Integer(i) if *i == -i64::MAX => write!(f, "-0W"),
             Atom::Integer(i) => write!(f, "{}", i),
             Atom::Float(fl) if fl.is_nan() => write!(f, "0n"),
             Atom::Float(fl) if fl.is_infinite() => {
