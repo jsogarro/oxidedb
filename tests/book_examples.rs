@@ -249,8 +249,48 @@ fn book_readme_links_resolve() {
 
 // ---- tests of the checkers themselves, on in-memory fixtures ----
 
-fn reports(problems: &[String], needle: &str) -> bool {
-    problems.iter().any(|p| p.contains(needle))
+use common::reports;
+
+fn check_book_with(name: &str, text: &str, run: impl FnMut(&str) -> Option<String>) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut problems = Vec::new();
+    common::check_transcript(
+        name,
+        0,
+        &lines,
+        run,
+        common::TranscriptMode::Book,
+        &mut problems,
+    );
+    problems
+}
+
+#[test]
+fn book_mode_treats_deviation_in_expected_as_plain_text() {
+    let p = check_book_with("book_dev.txt", "oxidedb> 1+1\n2\n/ deviation: x\n", |_| {
+        Some("2".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "book_dev.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn book_mode_treats_leading_deviation_as_stray_text() {
+    let p = check_book_with(
+        "book_lead_dev.txt",
+        "/ deviation: x\noxidedb> 1+1\n2\n",
+        |_| Some("2".to_string()),
+    );
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "book_lead_dev.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn book_mode_trims_trailing_blank_lines_of_expected() {
+    let p = check_book_with("book_blank.txt", "oxidedb> 1+1\n2\n\n", |_| {
+        Some("2".to_string())
+    });
+    assert_eq!(p, Vec::<String>::new());
 }
 
 #[test]

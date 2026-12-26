@@ -265,3 +265,7 @@ pub fn check_transcript(
     }
     checked
 }
+
+pub fn reports(problems: &[String], needle: &str) -> bool {
+    problems.iter().any(|p| p.contains(needle))
+}
