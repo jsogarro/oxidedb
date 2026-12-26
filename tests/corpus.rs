@@ -21,6 +21,13 @@ fn check_corpus_with(
     problems
 }
 
+fn check_book_with(name: &str, text: &str, run: impl FnMut(&str) -> Option<String>) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut problems = Vec::new();
+    check_transcript(name, 0, &lines, run, TranscriptMode::Book, &mut problems);
+    problems
+}
+
 fn check_corpus(name: &str, text: &str) -> Vec<String> {
     let mut repl = Repl::new();
     check_corpus_with(name, text, |line| {
@@ -204,4 +211,131 @@ oxidedb> b
         other => panic!("unexpected input {other:?}"),
     });
     assert_eq!(p, Vec::<String>::new());
+}
+
+#[test]
+fn corpus_bare_error_rejects_colon_in_expected() {
+    let p = check_corpus_with("colon.txt", "oxidedb> a\n'a:b\n", |_| {
+        Some("'a:b: c".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "colon.txt:2: "), "{p:?}");
+    assert!(!reports(&p, "colon.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn corpus_bare_error_requires_space_after_colon() {
+    let p = check_corpus_with("nospace.txt", "oxidedb> a\n'parse\n", |_| {
+        Some("'parse:x".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "nospace.txt:2: "), "{p:?}");
+    assert!(!reports(&p, "nospace.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn corpus_bare_error_rejects_empty_detail() {
+    let p = check_corpus_with("empty_detail.txt", "oxidedb> a\n'parse\n", |_| {
+        Some("'parse: ".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "empty_detail.txt:2: "), "{p:?}");
+    assert!(!reports(&p, "empty_detail.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn corpus_bare_error_rejects_whitespace_in_expected() {
+    let p = check_corpus_with("ws.txt", "oxidedb> a\n'type (Undefined variable)\n", |_| {
+        Some("'type (Undefined variable): x".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "ws.txt:2: "), "{p:?}");
+    assert!(!reports(&p, "ws.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn corpus_bare_error_rejects_empty_name() {
+    let p = check_corpus_with("empty_name.txt", "oxidedb> a\n'\n", |_| {
+        Some("': x".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "empty_name.txt:2: "), "{p:?}");
+    assert!(!reports(&p, "empty_name.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn corpus_bare_error_rejects_multiline_expected() {
+    let p = check_corpus_with("multi_exp.txt", "oxidedb> a\n'nyi\n2\n", |_| {
+        Some("'nyi: x".to_string())
+    });
+    assert_eq!(p.len(), 2, "{p:?}");
+    assert!(reports(&p, "multi_exp.txt:2: "), "{p:?}");
+    assert!(reports(&p, "multi_exp.txt:3: "), "{p:?}");
+    assert!(!reports(&p, "multi_exp.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn corpus_bare_error_rejects_multiline_actual() {
+    let p = check_corpus_with("multi_act.txt", "oxidedb> a\n'nyi\n", |_| {
+        Some("'nyi: x\n2".to_string())
+    });
+    assert_eq!(p.len(), 2, "{p:?}");
+    assert!(reports(&p, "multi_act.txt:2: "), "{p:?}");
+    assert!(reports(&p, "multi_act.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn corpus_deviation_applies_to_next_prompt_only() {
+    let text = "\
+/ deviation: x
+oxidedb> a
+'nyi: atom key
+oxidedb> b
+'parse
+";
+    let p = check_corpus_with("dev_once.txt", text, |line| match line {
+        "a" => Some("'nyi: atom key".to_string()),
+        "b" => Some("'parse: detail".to_string()),
+        other => panic!("unexpected input {other:?}"),
+    });
+    assert_eq!(p, Vec::<String>::new());
+}
+
+#[test]
+fn corpus_stray_line_before_prompt_reports_line() {
+    let p = check_corpus_with("stray.txt", "hello\noxidedb> 1+1\n2\n", |_| {
+        Some("2".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "stray.txt:1: "), "{p:?}");
+    assert!(!reports(&p, "stray.txt:3: "), "{p:?}");
+}
+
+#[test]
+fn corpus_empty_prompt_reports_line() {
+    let p = check_corpus_with("empty_prompt.txt", "oxidedb> \n", |_| None);
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "empty_prompt.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn book_mode_treats_deviation_in_expected_as_plain_text() {
+    let p = check_book_with("book_dev.txt", "oxidedb> 1+1\n2\n/ deviation: x\n", |_| {
+        Some("2".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "book_dev.txt:1: "), "{p:?}");
+    assert!(!reports(&p, "book_dev.txt:3: "), "{p:?}");
+}
+
+#[test]
+fn book_mode_treats_leading_deviation_as_stray_text() {
+    let p = check_book_with(
+        "book_lead_dev.txt",
+        "/ deviation: x\noxidedb> 1+1\n2\n",
+        |_| Some("2".to_string()),
+    );
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "book_lead_dev.txt:1: "), "{p:?}");
+    assert!(!reports(&p, "book_lead_dev.txt:2: "), "{p:?}");
 }
