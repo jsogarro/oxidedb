@@ -8,8 +8,14 @@ oxidedb> (1 2;3 4)
 3 4
 oxidedb> 1+`a
 'type
-oxidedb> type
-'type (Undefined variable)
+oxidedb> foo
+'foo (Undefined variable)
+oxidedb> ()
+oxidedb> enlist ()
+
+oxidedb> (();())
+
+
 oxidedb> (1 2;3 40)
 1 2 ¶
 3 40

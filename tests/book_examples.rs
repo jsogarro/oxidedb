@@ -294,6 +294,33 @@ fn book_mode_trims_trailing_blank_lines_of_expected() {
 }
 
 #[test]
+fn book_mode_skips_blank_line_before_prompt() {
+    let p = check_book_with("book_lead_blank.txt", "\noxidedb> 1+1\n2\n", |_| {
+        Some("2".to_string())
+    });
+    assert_eq!(p, Vec::<String>::new());
+}
+
+#[test]
+fn book_mode_midline_prompt_after_output_gets_dedicated_message() {
+    let p = check_book_with("mid_prompt.txt", "oxidedb> a\n1\nx oxidedb> b\n", |_| {
+        Some("1".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "mid_prompt.txt:3: "), "{p:?}");
+    assert!(reports(&p, "not at the start of the line"), "{p:?}");
+}
+
+#[test]
+fn book_mode_rejects_bare_error_for_detailed_actual() {
+    let p = check_book_with("book_bare.txt", "oxidedb> a\n'parse\n", |_| {
+        Some("'parse: unexpected end of input".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "book_bare.txt:1: "), "{p:?}");
+}
+
+#[test]
 fn checker_accepts_good_fixtures() {
     let o = "// Expected output: 5\n2 + 3\n// note\n// Expected output: 1\n1 // trailing\n";
     assert_eq!(check_o_file("f.o", o), Vec::<String>::new());

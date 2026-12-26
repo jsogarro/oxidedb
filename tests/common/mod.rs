@@ -103,7 +103,7 @@ fn corpus_error_matches(expected: &str, actual: &str) -> bool {
             && actual
                 .strip_prefix(expected)
                 .and_then(|rest| rest.strip_prefix(": "))
-                .is_some_and(|detail| !detail.is_empty()))
+                .is_some_and(|detail| !detail.trim().is_empty()))
 }
 
 fn check_book_block(
@@ -145,11 +145,11 @@ fn check_corpus_block(
             ));
             guard_err = true;
         } else if let Some(before) = raw.strip_suffix('¶') {
-            if before.ends_with(' ') {
+            if before.ends_with(' ') || before.ends_with('¶') {
                 cleaned.push((line_no, before));
             } else {
                 problems.push(format!(
-                    "{file}:{line_no}: `¶` guard requires a preceding space"
+                    "{file}:{line_no}: `¶` guard requires a preceding space or `¶`"
                 ));
                 guard_err = true;
             }
@@ -210,18 +210,36 @@ pub fn check_transcript(
 ) -> usize {
     let mut checked = 0;
     let mut idx = 0;
-    let mut pending_deviation = false;
+    let mut pending_deviation: Option<usize> = None;
     while idx < body.len() {
         let (n, line) = (first_line + idx + 1, body[idx]);
         idx += 1;
         if mode == TranscriptMode::Corpus && line.starts_with(DEVIATION_PREFIX) {
-            pending_deviation = true;
+            let has_reason = line
+                .strip_prefix("/ deviation: ")
+                .is_some_and(|reason| !reason.trim().is_empty());
+            if !has_reason {
+                problems.push(format!(
+                    "{file}:{n}: deviation marker must be `/ deviation: <reason>`"
+                ));
+            }
+            if let Some(prev) = pending_deviation {
+                problems.push(format!(
+                    "{file}:{n}: duplicate `/ deviation:` marker (previous at line {prev})"
+                ));
+            } else {
+                pending_deviation = Some(n);
+            }
             continue;
         }
         if !line.starts_with(PROMPT) {
             if line.contains("oxidedb>") {
                 problems.push(format!(
                     "{file}:{n}: `oxidedb>` not at the start of the line followed by a space: {line}"
+                ));
+            } else if mode == TranscriptMode::Corpus {
+                problems.push(format!(
+                    "{file}:{n}: unexpected line outside an expected block: {line:?}"
                 ));
             } else if !line.trim().is_empty() {
                 problems.push(format!(
@@ -230,18 +248,25 @@ pub fn check_transcript(
             }
             continue;
         }
-        let allow_bare_error = !std::mem::take(&mut pending_deviation);
+        let allow_bare_error = pending_deviation.take().is_none();
         let input = line[PROMPT.len()..].trim();
         if input.is_empty() {
             problems.push(format!("{file}:{n}: empty prompt in a checked block"));
             continue;
         }
         let mut expected = Vec::new();
-        while idx < body.len()
-            && !body[idx].contains("oxidedb>")
-            && !(mode == TranscriptMode::Corpus && body[idx].starts_with(DEVIATION_PREFIX))
-        {
-            expected.push((first_line + idx + 1, body[idx]));
+        while idx < body.len() {
+            let next = body[idx];
+            let ends_block = match mode {
+                TranscriptMode::Book => next.contains("oxidedb>"),
+                TranscriptMode::Corpus => {
+                    next.starts_with(PROMPT) || next.starts_with(DEVIATION_PREFIX)
+                }
+            };
+            if ends_block {
+                break;
+            }
+            expected.push((first_line + idx + 1, next));
             idx += 1;
         }
         let actual = run(input);
@@ -262,6 +287,11 @@ pub fn check_transcript(
                 );
             }
         }
+    }
+    if let Some(dev_line) = pending_deviation {
+        problems.push(format!(
+            "{file}:{dev_line}: `/ deviation:` has no prompt after it"
+        ));
     }
     checked
 }
