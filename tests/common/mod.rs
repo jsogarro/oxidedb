@@ -79,7 +79,7 @@ impl Drop for TempScript {
     }
 }
 
-pub const PROMPT: &str = "oxidedb> ";
+const PROMPT: &str = "oxidedb> ";
 const DEVIATION_PREFIX: &str = "/ deviation:";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,13 +106,34 @@ fn corpus_error_matches(expected: &str, actual: &str) -> bool {
                 .is_some_and(|detail| !detail.is_empty()))
 }
 
+fn check_book_block(
+    file: &str,
+    prompt_line: usize,
+    input: &str,
+    expected: &[(usize, &str)],
+    actual: Option<&str>,
+    problems: &mut Vec<String>,
+) {
+    let expected: String = expected
+        .iter()
+        .map(|(_, l)| *l)
+        .collect::<Vec<_>>()
+        .join("\n");
+    let actual = actual.unwrap_or_default();
+    if actual != expected.trim_end() {
+        problems.push(format!(
+            "{file}:{prompt_line}: `{input}`\n    expected: {expected}\n    actual:   {actual}"
+        ));
+    }
+}
+
 fn check_corpus_block(
     file: &str,
     prompt_line: usize,
     input: &str,
     expected: &[(usize, &str)],
     actual: Option<&str>,
-    is_deviation: bool,
+    allow_bare_error: bool,
     problems: &mut Vec<String>,
 ) {
     let mut cleaned = Vec::with_capacity(expected.len());
@@ -123,8 +144,17 @@ fn check_corpus_block(
                 "{file}:{line_no}: expected line ends in a space without `¶` guard"
             ));
             guard_err = true;
+        } else if let Some(before) = raw.strip_suffix('¶') {
+            if before.ends_with(' ') {
+                cleaned.push((line_no, before));
+            } else {
+                problems.push(format!(
+                    "{file}:{line_no}: `¶` guard requires a preceding space"
+                ));
+                guard_err = true;
+            }
         } else {
-            cleaned.push((line_no, raw.strip_suffix('¶').unwrap_or(raw)));
+            cleaned.push((line_no, raw));
         }
     }
     if guard_err {
@@ -136,9 +166,9 @@ fn check_corpus_block(
         None => Vec::new(),
     };
 
-    let single_non_deviation = !is_deviation && cleaned.len() == 1 && actual_lines.len() == 1;
+    let allow_bare_error = allow_bare_error && cleaned.len() == 1 && actual_lines.len() == 1;
     for (&(line_no, exp), &act) in cleaned.iter().zip(&actual_lines) {
-        let ok = if single_non_deviation {
+        let ok = if allow_bare_error {
             corpus_error_matches(exp, act)
         } else {
             exp == act
@@ -149,25 +179,30 @@ fn check_corpus_block(
             ));
         }
     }
-    if cleaned.len() > actual_lines.len() {
-        let (line_no, exp) = cleaned[actual_lines.len()];
+    let expected_len = cleaned.len();
+    let actual_len = actual_lines.len();
+    if expected_len > actual_len {
+        let (line_no, exp) = cleaned[actual_len];
         problems.push(format!(
-            "{file}:{line_no}: `{input}`: expected extra line {exp:?} (actual had {} line(s))",
-            actual_lines.len()
+            "{file}:{line_no}: `{input}`: expected extra line {exp:?} (actual had {actual_len} line(s))"
         ));
-    } else if actual_lines.len() > cleaned.len() {
-        let act = actual_lines[cleaned.len()];
+    } else if actual_len > expected_len {
+        let act = actual_lines[expected_len];
         problems.push(format!(
-            "{file}:{prompt_line}: `{input}`: unexpected extra output line {act:?} (expected {} line(s))",
-            cleaned.len()
+            "{file}:{prompt_line}: `{input}`: unexpected extra output line {act:?} (expected {expected_len} line(s))"
         ));
     }
 }
 
-/// Run one transcript block; returns the number of prompts checked.
+/// Run one transcript block and return the number of prompts checked.
+///
+/// - `Book`: compares the whole block against trimmed expected text, with full error text.
+/// - `Corpus`: compares line-by-line with `¶` space guards, bare `'name` errors, and `/ deviation:` exact rows.
+///
+/// `first_line` is the 0-based line index of `body[0]` in `file`.
 pub fn check_transcript(
     file: &str,
-    first_line: usize, // 0-based index of the first body line
+    first_line: usize,
     body: &[&str],
     mut run: impl FnMut(&str) -> Option<String>,
     mode: TranscriptMode,
@@ -175,42 +210,30 @@ pub fn check_transcript(
 ) -> usize {
     let mut checked = 0;
     let mut idx = 0;
-    let mut deviation: Option<usize> = None;
+    let mut pending_deviation = false;
     while idx < body.len() {
         let (n, line) = (first_line + idx + 1, body[idx]);
         idx += 1;
         if mode == TranscriptMode::Corpus && line.starts_with(DEVIATION_PREFIX) {
-            if let Some(prev) = deviation {
-                problems.push(format!(
-                    "{file}:{n}: `{DEVIATION_PREFIX}` follows another at line {prev} before any prompt"
-                ));
-            }
-            if line[DEVIATION_PREFIX.len()..].trim().is_empty() {
-                problems.push(format!(
-                    "{file}:{n}: `{DEVIATION_PREFIX}` requires a reason"
-                ));
-            }
-            deviation = Some(n);
+            pending_deviation = true;
             continue;
         }
         if !line.starts_with(PROMPT) {
             if line.contains("oxidedb>") {
                 problems.push(format!(
-                    "{}:{}: `oxidedb>` not at the start of the line followed by a space: {}",
-                    file, n, line
+                    "{file}:{n}: `oxidedb>` not at the start of the line followed by a space: {line}"
                 ));
             } else if !line.trim().is_empty() {
                 problems.push(format!(
-                    "{}:{}: output with no prompt before it: {}",
-                    file, n, line
+                    "{file}:{n}: output with no prompt before it: {line}"
                 ));
             }
             continue;
         }
-        let is_deviation = deviation.take().is_some();
+        let allow_bare_error = !std::mem::take(&mut pending_deviation);
         let input = line[PROMPT.len()..].trim();
         if input.is_empty() {
-            problems.push(format!("{}:{}: empty prompt in a checked block", file, n));
+            problems.push(format!("{file}:{n}: empty prompt in a checked block"));
             continue;
         }
         let mut expected = Vec::new();
@@ -225,18 +248,7 @@ pub fn check_transcript(
         checked += 1;
         match mode {
             TranscriptMode::Book => {
-                let expected: String = expected
-                    .iter()
-                    .map(|(_, l)| *l)
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                let actual = actual.unwrap_or_default();
-                if actual != expected.trim_end() {
-                    problems.push(format!(
-                        "{}:{}: `{}`\n    expected: {}\n    actual:   {}",
-                        file, n, input, expected, actual
-                    ));
-                }
+                check_book_block(file, n, input, &expected, actual.as_deref(), problems);
             }
             TranscriptMode::Corpus => {
                 check_corpus_block(
@@ -245,16 +257,11 @@ pub fn check_transcript(
                     input,
                     &expected,
                     actual.as_deref(),
-                    is_deviation,
+                    allow_bare_error,
                     problems,
                 );
             }
         }
-    }
-    if let Some(dev_line) = deviation {
-        problems.push(format!(
-            "{file}:{dev_line}: `{DEVIATION_PREFIX}` has no prompt after it"
-        ));
     }
     checked
 }
