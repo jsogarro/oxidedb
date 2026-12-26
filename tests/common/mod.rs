@@ -95,15 +95,14 @@ fn is_bare_error(s: &str) -> bool {
     !name.is_empty() && !name.contains(':') && !name.chars().any(char::is_whitespace)
 }
 
-/// Non-deviation corpus rows allow bare `'name` to match `'name` or `'name: <detail>`,
+/// Non-deviation corpus rows allow bare `'name` to match `'name: <detail>`,
 /// while undefined variables (`'name (Undefined variable)`) must be written in full.
 fn corpus_error_matches(expected: &str, actual: &str) -> bool {
-    actual == expected
-        || (is_bare_error(expected)
-            && actual
-                .strip_prefix(expected)
-                .and_then(|rest| rest.strip_prefix(": "))
-                .is_some_and(|detail| !detail.trim().is_empty()))
+    is_bare_error(expected)
+        && actual
+            .strip_prefix(expected)
+            .and_then(|rest| rest.strip_prefix(": "))
+            .is_some_and(|detail| !detail.trim().is_empty())
 }
 
 fn check_book_block(
@@ -145,7 +144,7 @@ fn check_corpus_block(
             ));
             guard_err = true;
         } else if let Some(before) = raw.strip_suffix('¶') {
-            if before.ends_with(' ') || before.ends_with('¶') {
+            if before.ends_with([' ', '¶']) {
                 cleaned.push((line_no, before));
             } else {
                 problems.push(format!(
@@ -168,11 +167,7 @@ fn check_corpus_block(
 
     let allow_bare_error = allow_bare_error && cleaned.len() == 1 && actual_lines.len() == 1;
     for (&(line_no, exp), &act) in cleaned.iter().zip(&actual_lines) {
-        let ok = if allow_bare_error {
-            corpus_error_matches(exp, act)
-        } else {
-            exp == act
-        };
+        let ok = exp == act || (allow_bare_error && corpus_error_matches(exp, act));
         if !ok {
             problems.push(format!(
                 "{file}:{line_no}: `{input}`\n    expected: {exp:?}\n    actual:   {act:?}"
@@ -215,8 +210,8 @@ pub fn check_transcript(
         let (n, line) = (first_line + idx + 1, body[idx]);
         idx += 1;
         if mode == TranscriptMode::Corpus && line.starts_with(DEVIATION_PREFIX) {
-            let has_reason = line
-                .strip_prefix("/ deviation: ")
+            let has_reason = line[DEVIATION_PREFIX.len()..]
+                .strip_prefix(' ')
                 .is_some_and(|reason| !reason.trim().is_empty());
             if !has_reason {
                 problems.push(format!(

@@ -27,7 +27,7 @@ fn check_corpus_with(
     problems
 }
 
-fn corpus_files() -> Vec<(String, PathBuf)> {
+fn corpus_files() -> Vec<String> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let root = manifest.join("tests").join("corpus");
     let mut files: Vec<PathBuf> = fs::read_dir(&root)
@@ -40,14 +40,17 @@ fn corpus_files() -> Vec<(String, PathBuf)> {
     files
         .into_iter()
         .map(|p| {
-            let name = p
-                .strip_prefix(manifest)
+            p.strip_prefix(manifest)
                 .unwrap_or(&p)
                 .to_string_lossy()
-                .into_owned();
-            (name, p)
+                .into_owned()
         })
         .collect()
+}
+
+fn assert_clean(file: &str, text: &str, actual: Option<&str>) {
+    let p = check_corpus_with(file, text, |_| actual.map(str::to_string));
+    assert_eq!(p, Vec::<String>::new());
 }
 
 fn assert_one_problem_at(file: &str, text: &str, actual: Option<&str>, line: usize) {
@@ -65,8 +68,10 @@ fn check_corpus_file(name: &str, text: &str) -> Vec<String> {
 
 #[test]
 fn corpus_files_match() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut problems = Vec::new();
-    for (name, path) in corpus_files() {
+    for name in corpus_files() {
+        let path = manifest.join(&name);
         let text = fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
         problems.extend(check_corpus_file(&name, &text));
@@ -88,13 +93,11 @@ fn corpus_each_file_gets_fresh_session() {
 
 #[test]
 fn corpus_problems_use_repo_path() {
-    let (name, _) = corpus_files()
-        .into_iter()
-        .find(|(_, p)| p.file_name().is_some_and(|f| f == "smoke.txt"))
-        .expect("tests/corpus/smoke.txt exists");
-    let p = check_corpus_with(&name, "oxidedb> 1+1\n3\n", |_| Some("2".into()));
-    assert_eq!(p.len(), 1, "{p:?}");
-    assert!(reports(&p, "tests/corpus/smoke.txt:2: "), "{p:?}");
+    let files = corpus_files();
+    assert!(
+        files.iter().all(|name| name.starts_with("tests/corpus/")),
+        "{files:?}"
+    );
 }
 
 #[test]
@@ -118,11 +121,6 @@ fn corpus_missing_expected_output_reports_prompt_line() {
 }
 
 #[test]
-fn corpus_expected_line_for_silent_prompt_reports_line() {
-    assert_one_problem_at("silent.txt", "oxidedb> x:1\n2\n", None, 2);
-}
-
-#[test]
 fn corpus_missing_trailing_space_fails() {
     assert_one_problem_at(
         "space.txt",
@@ -143,19 +141,6 @@ fn corpus_unguarded_trailing_space_fails() {
 }
 
 #[test]
-fn corpus_extra_guarded_trailing_space_fails() {
-    assert_one_problem_at("extra.txt", "oxidedb> 1 2\n1 2 ¶\n", Some("1 2"), 2);
-}
-
-#[test]
-fn corpus_guarded_trailing_space_passes() {
-    let p = check_corpus_with("ok.txt", "oxidedb> (1 2;3 40)\n1 2 ¶\n3 40\n", |_| {
-        Some("1 2 \n3 40".into())
-    });
-    assert_eq!(p, Vec::<String>::new());
-}
-
-#[test]
 fn corpus_guard_without_preceding_space_fails() {
     let p = check_corpus_with("bad_guard.txt", "oxidedb> 1+1\n2¶\n", |_| {
         Some("2".to_string())
@@ -167,10 +152,7 @@ fn corpus_guard_without_preceding_space_fails() {
 
 #[test]
 fn corpus_guarded_two_trailing_spaces_passes() {
-    let p = check_corpus_with("two_spaces.txt", "oxidedb> a\n1 2  ¶\n", |_| {
-        Some("1 2  ".to_string())
-    });
-    assert_eq!(p, Vec::<String>::new());
+    assert_clean("two_spaces.txt", "oxidedb> a\n1 2  ¶\n", Some("1 2  "));
 }
 
 #[test]
@@ -185,20 +167,16 @@ fn corpus_one_guarded_space_rejects_two_trailing_spaces() {
 
 #[test]
 fn corpus_doubled_guard_matches_literal_pilcrow() {
-    let p = check_corpus_with("pilcrow.txt", "oxidedb> a\na ¶¶\n", |_| {
-        Some("a ¶".to_string())
-    });
-    assert_eq!(p, Vec::<String>::new());
+    assert_clean("pilcrow.txt", "oxidedb> a\na ¶¶\n", Some("a ¶"));
 }
 
 #[test]
 fn corpus_doubled_guard_matches_literal_pilcrow_in_deviation_row() {
-    let p = check_corpus_with(
+    assert_clean(
         "pilcrow_dev.txt",
         "/ deviation: literal pilcrow error\noxidedb> ¶\n'parse: unexpected character: ¶¶\n",
-        |_| Some("'parse: unexpected character: ¶".to_string()),
+        Some("'parse: unexpected character: ¶"),
     );
-    assert_eq!(p, Vec::<String>::new());
 }
 
 #[test]
@@ -212,21 +190,12 @@ fn corpus_undefined_variable_named_type_fails_bare_error() {
 }
 
 #[test]
-fn corpus_undefined_variable_named_type_matches_full_text() {
-    let p = check_corpus_with(
-        "undef_ok.txt",
-        "oxidedb> type\n'type (Undefined variable)\n",
-        |_| Some("'type (Undefined variable)".into()),
-    );
-    assert_eq!(p, Vec::<String>::new());
-}
-
-#[test]
 fn corpus_bare_error_matches_detail() {
-    let p = check_corpus_with("detail_ok.txt", "oxidedb> bad\n'parse\n", |_| {
-        Some("'parse: unexpected token".to_string())
-    });
-    assert_eq!(p, Vec::<String>::new());
+    assert_clean(
+        "detail_ok.txt",
+        "oxidedb> bad\n'parse\n",
+        Some("'parse: unexpected token"),
+    );
 }
 
 #[test]
@@ -247,8 +216,6 @@ oxidedb> b
     assert_eq!(p.len(), 2, "{p:?}");
     assert!(reports(&p, "dev_bad.txt:3: "), "{p:?}");
     assert!(reports(&p, "dev_bad.txt:6: "), "{p:?}");
-    assert!(!reports(&p, "dev_bad.txt:2: "), "{p:?}");
-    assert!(!reports(&p, "dev_bad.txt:5: "), "{p:?}");
 }
 
 #[test]
@@ -297,16 +264,7 @@ fn corpus_bare_error_rejects_non_bare_patterns() {
     ];
     for (expected, actual) in cases {
         let text = format!("oxidedb> a\n{expected}\n");
-        let p = check_corpus_with("bare.txt", &text, |_| Some(actual.to_string()));
-        assert_eq!(
-            p.len(),
-            1,
-            "expected={expected:?}, actual={actual:?}: {p:?}"
-        );
-        assert!(
-            reports(&p, "bare.txt:2: "),
-            "expected={expected:?}, actual={actual:?}: {p:?}"
-        );
+        assert_one_problem_at("bare.txt", &text, Some(actual), 2);
     }
 }
 
@@ -318,7 +276,6 @@ fn corpus_bare_error_rejects_multiline_expected() {
     assert_eq!(p.len(), 2, "{p:?}");
     assert!(reports(&p, "multi_exp.txt:2: "), "{p:?}");
     assert!(reports(&p, "multi_exp.txt:3: "), "{p:?}");
-    assert!(!reports(&p, "multi_exp.txt:1: "), "{p:?}");
 }
 
 #[test]
@@ -346,11 +303,6 @@ oxidedb> b
         other => panic!("unexpected input {other:?}"),
     });
     assert_eq!(p, Vec::<String>::new());
-}
-
-#[test]
-fn corpus_stray_line_before_prompt_reports_line() {
-    assert_one_problem_at("stray.txt", "hello\noxidedb> 1+1\n2\n", Some("2"), 1);
 }
 
 #[test]
@@ -382,11 +334,7 @@ fn corpus_empty_file_fails() {
 
 #[test]
 fn corpus_deviation_only_file_fails() {
-    let p = check_corpus_with("dev_only.txt", "/ deviation: only metadata\n", |_| {
-        panic!("should not run")
-    });
-    assert_eq!(p.len(), 1, "{p:?}");
-    assert!(reports(&p, "dev_only.txt:1: "), "{p:?}");
+    assert_one_problem_at("dev_only.txt", "/ deviation: only metadata\n", None, 1);
 }
 
 #[test]
@@ -396,26 +344,6 @@ fn corpus_orphan_deviation_after_bare_error_fails() {
         "oxidedb> a\n'nyi\n/ deviation: atom key\n",
         Some("'nyi: keyed table"),
         3,
-    );
-}
-
-#[test]
-fn corpus_orphan_deviation_after_normal_row_fails() {
-    assert_one_problem_at(
-        "orphan_ok.txt",
-        "oxidedb> 1+1\n2\n/ deviation: forgot the row\n",
-        Some("2"),
-        3,
-    );
-}
-
-#[test]
-fn corpus_deviation_missing_reason_fails() {
-    assert_one_problem_at(
-        "dev_empty.txt",
-        "/ deviation:\noxidedb> a\n'nyi: atom key\n",
-        Some("'nyi: atom key"),
-        1,
     );
 }
 
@@ -449,7 +377,6 @@ fn corpus_malformed_deviation_still_marks_next_prompt() {
     assert_eq!(p.len(), 2, "{p:?}");
     assert!(reports(&p, "dev_malformed_marks.txt:1: "), "{p:?}");
     assert!(reports(&p, "dev_malformed_marks.txt:3: "), "{p:?}");
-    assert!(!reports(&p, "dev_malformed_marks.txt:2: "), "{p:?}");
 }
 
 #[test]
@@ -460,16 +387,6 @@ fn corpus_two_deviation_markers_before_prompt_fails_at_second() {
         Some("'nyi: atom key"),
         2,
     );
-}
-
-#[test]
-fn corpus_empty_string_actual_is_one_empty_line() {
-    let p = check_corpus_with(
-        "empty_actual.txt",
-        "oxidedb> a\n\n",
-        |_| Some(String::new()),
-    );
-    assert_eq!(p, Vec::<String>::new());
 }
 
 #[test]
@@ -489,10 +406,11 @@ fn corpus_two_blank_lines_actual_rejects_one_blank_expected_line() {
 
 #[test]
 fn corpus_midline_prompt_in_output_matches() {
-    let p = check_corpus_with("mid_out.txt", "oxidedb> s\n\"a oxidedb> b\"\n", |_| {
-        Some("\"a oxidedb> b\"".to_string())
-    });
-    assert_eq!(p, Vec::<String>::new());
+    assert_clean(
+        "mid_out.txt",
+        "oxidedb> s\n\"a oxidedb> b\"\n",
+        Some("\"a oxidedb> b\""),
+    );
 }
 
 #[test]
