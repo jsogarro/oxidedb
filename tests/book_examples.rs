@@ -2,11 +2,12 @@
 //! evaluated with the real interpreter. The checkers take text so that they
 //! can be tested against in-memory fixtures (see the `checker_*` tests).
 
+mod common;
+
 use oxidedb::Interpreter;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const PROMPT: &str = "oxidedb> ";
 const MARKER: &str = "// Expected output: ";
 
 /// Evaluate one line the way the binary does: comment-only and blank lines
@@ -145,7 +146,14 @@ fn check_chapter(name: &str, text: &str) -> Vec<String> {
         let runs = !f.indented && f.ch == '`' && f.len == 3 && f.info.is_empty();
         let text_label = !f.indented && f.ch == '`' && f.len == 3 && f.info == "text";
         if runs {
-            checked += check_transcript(name, start, body, &mut interp, &mut problems);
+            checked += common::check_transcript(
+                name,
+                start,
+                body,
+                |line| run_line(&mut interp, line),
+                common::TranscriptMode::Book,
+                &mut problems,
+            );
         } else if !text_label {
             for (k, l) in body.iter().enumerate() {
                 if l.contains("oxidedb>") {
@@ -163,56 +171,6 @@ fn check_chapter(name: &str, text: &str) -> Vec<String> {
         problems.push(format!("{}: contains no checked `oxidedb>` samples", name));
     }
     problems
-}
-
-/// Run one transcript block; returns the number of prompts checked.
-fn check_transcript(
-    file: &str,
-    first_line: usize, // 0-based index of the first body line
-    body: &[&str],
-    interp: &mut Interpreter,
-    problems: &mut Vec<String>,
-) -> usize {
-    let mut checked = 0;
-    let mut idx = 0;
-    while idx < body.len() {
-        let (n, line) = (first_line + idx + 1, body[idx]);
-        idx += 1;
-        if !line.starts_with(PROMPT) {
-            if line.contains("oxidedb>") {
-                problems.push(format!(
-                    "{}:{}: `oxidedb>` not at the start of the line followed by a space: {}",
-                    file, n, line
-                ));
-            } else if !line.trim().is_empty() {
-                problems.push(format!(
-                    "{}:{}: output with no prompt before it: {}",
-                    file, n, line
-                ));
-            }
-            continue;
-        }
-        let input = line[PROMPT.len()..].trim();
-        if input.is_empty() {
-            problems.push(format!("{}:{}: empty prompt in a checked block", file, n));
-            continue;
-        }
-        let mut expected = Vec::new();
-        while idx < body.len() && !body[idx].contains("oxidedb>") {
-            expected.push(body[idx]);
-            idx += 1;
-        }
-        let expected = expected.join("\n");
-        let actual = run_line(interp, input).unwrap_or_default();
-        checked += 1;
-        if actual != expected.trim_end() {
-            problems.push(format!(
-                "{}:{}: `{}`\n    expected: {}\n    actual:   {}",
-                file, n, input, expected, actual
-            ));
-        }
-    }
-    checked
 }
 
 fn book_files(dir: &str, ext: &str) -> Vec<PathBuf> {
