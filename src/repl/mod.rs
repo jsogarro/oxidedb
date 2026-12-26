@@ -3,7 +3,7 @@ use crate::language::interpreter::Interpreter;
 use crate::types::value::Value;
 use anyhow::{Context, Result};
 use rustyline::{error::ReadlineError, DefaultEditor};
-use std::io::{self, IsTerminal, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 use std::{ffi::OsString, fmt, fs, path::PathBuf};
 
 /// Stack for the interpreter thread. `eval` and the AST drop recurse once per node and the
@@ -41,11 +41,33 @@ pub fn warn(line: impl fmt::Display) {
     let _ = writeln!(io::stderr().lock(), "{line}");
 }
 
+/// Strips a leading UTF-8 byte-order mark, if present.
+fn strip_bom(s: &str) -> &str {
+    s.strip_prefix('\u{feff}').unwrap_or(s)
+}
+
 /// The `\\` command ends a session (interactive or script): `\\` alone or followed by
 /// whitespace and anything (as in q). Glued text (`\\ls`) is a q system command instead.
 fn is_exit_line(line: &str) -> bool {
     line.strip_prefix("\\\\")
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+}
+
+/// How the interactive loop responds to a `readline` error.
+#[derive(Debug, PartialEq, Eq)]
+enum ReadlineOutcome {
+    Continue,
+    Exit,
+    Fail,
+}
+
+/// Ctrl-C cancels the line, Ctrl-D ends the session cleanly, and any other error fails it.
+fn readline_outcome(err: &ReadlineError) -> ReadlineOutcome {
+    match err {
+        ReadlineError::Interrupted => ReadlineOutcome::Continue,
+        ReadlineError::Eof => ReadlineOutcome::Exit,
+        _ => ReadlineOutcome::Fail,
+    }
 }
 
 pub struct Repl {
@@ -85,49 +107,90 @@ impl Repl {
             .map(|h| PathBuf::from(h).join(".oxidedb_history"))
     }
 
+    /// Runs one input line; `Ok(false)` ends the session (exit command or closed stdout).
+    fn handle_line(&mut self, raw: &str, record_history: bool) -> Result<bool> {
+        let line = raw.trim();
+        if line.is_empty() {
+            return Ok(true);
+        }
+        if line == "exit" || line == "quit" || is_exit_line(line) {
+            say("Goodbye!")?;
+            return Ok(false);
+        }
+        if record_history {
+            let _ = self.editor.add_history_entry(line);
+        }
+        match self.eval_line(line) {
+            Ok(Some(result)) => say(result),
+            Ok(None) => Ok(true),
+            Err(e) => {
+                warn(e);
+                Ok(true)
+            }
+        }
+    }
+
+    /// Reads piped input line by line from `reader`: invalid UTF-8 is a per-line error and
+    /// the session continues; any underlying read error aborts the session.
+    pub fn run_piped_from<R: BufRead>(&mut self, mut reader: R) -> Result<()> {
+        let mut buf = Vec::new();
+        let mut first = true;
+        loop {
+            buf.clear();
+            let n = reader
+                .read_until(b'\n', &mut buf)
+                .context("cannot read stdin")?;
+            if n == 0 {
+                break;
+            }
+            if buf.ends_with(b"\n") {
+                buf.pop();
+                if buf.ends_with(b"\r") {
+                    buf.pop();
+                }
+            }
+            match std::str::from_utf8(&buf) {
+                Ok(raw) => {
+                    let line = if first { strip_bom(raw) } else { raw };
+                    if !self.handle_line(line, false)? {
+                        return Ok(());
+                    }
+                }
+                Err(_) => warn(QError::parse("invalid UTF-8")),
+            }
+            first = false;
+        }
+        say("Goodbye!")?;
+        Ok(())
+    }
+
     pub fn run(&mut self) -> Result<()> {
+        if !io::stdin().is_terminal() {
+            // Piped stdin bypasses the line editor so output never depends on `TERM`.
+            return self.run_piped_from(io::stdin().lock());
+        }
         let history = Self::history_path();
         if let Some(p) = &history {
             let _ = self.editor.load_history(p); // missing file is fine
         }
-        loop {
+        let status = loop {
             match self.editor.readline("oxidedb> ") {
-                Ok(line) => {
-                    let line = line.trim();
-                    if line.is_empty() {
-                        continue;
-                    }
-
-                    if line == "exit" || line == "quit" || is_exit_line(line) {
-                        say("Goodbye!")?;
-                        break;
-                    }
-
-                    let _ = self.editor.add_history_entry(line);
-
-                    match self.eval_line(line) {
-                        Ok(Some(result)) => {
-                            if !say(result)? {
-                                break;
-                            }
-                        }
-                        Ok(None) => {}
-                        Err(e) => warn(e),
-                    }
-                }
-                // Ctrl-C cancels the current line; the session continues.
-                Err(ReadlineError::Interrupted) => continue,
-                // Ctrl-D (Eof) and any other failure end the session.
-                Err(_) => {
-                    say("Goodbye!")?;
-                    break;
-                }
+                Ok(line) => match self.handle_line(&line, true) {
+                    Ok(true) => {}
+                    Ok(false) => break Ok(()),
+                    Err(e) => break Err(e),
+                },
+                Err(err) => match readline_outcome(&err) {
+                    ReadlineOutcome::Continue => {}
+                    ReadlineOutcome::Exit => break say("Goodbye!").map(|_| ()),
+                    ReadlineOutcome::Fail => break Err(err).context("cannot read stdin"),
+                },
             }
-        }
+        };
         if let Some(p) = &history {
             let _ = self.editor.save_history(p); // unwritable is fine
         }
-        Ok(())
+        status
     }
 
     /// Runs a file, with q's script rules (columns matter: markers must start in column 0):
@@ -140,7 +203,7 @@ impl Repl {
     pub fn run_file(&mut self, filename: &str) -> Result<()> {
         let content =
             fs::read_to_string(filename).with_context(|| format!("cannot read {filename}"))?;
-        let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
+        let content = strip_bom(&content);
 
         let mut block_depth = 0usize;
         for (line_num, raw) in content.lines().enumerate() {
@@ -188,5 +251,23 @@ impl Repl {
             .eval_line(input)?
             .filter(|v| !matches!(v, Value::List(l) if l.is_empty()))
             .map(|v| v.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn readline_error_outcome_distinguishes_eof_from_real_errors() {
+        assert_eq!(
+            readline_outcome(&ReadlineError::Interrupted),
+            ReadlineOutcome::Continue
+        );
+        assert_eq!(readline_outcome(&ReadlineError::Eof), ReadlineOutcome::Exit);
+        assert_eq!(
+            readline_outcome(&ReadlineError::Io(std::io::Error::other("read failed"))),
+            ReadlineOutcome::Fail
+        );
     }
 }

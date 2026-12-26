@@ -101,9 +101,7 @@ impl Interpreter {
                     let v = self.eval(item)?;
                     total = total.saturating_add(v.logical_size());
                     if total > MAX_LOGICAL_ITEMS as u64 {
-                        return Err(QError::Limit(format!(
-                            "value larger than {MAX_LOGICAL_ITEMS} items"
-                        )));
+                        return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
                     }
                     vals.push(v);
                 }
@@ -140,11 +138,14 @@ impl Interpreter {
         // `v[]:x` assigns every item
         let index = match index {
             Some(index) => index,
-            None => match target {
-                Value::Atom(_) => return Err(QError::Type),
-                Value::Vector(c) => til(c.len()),
-                Value::List(l) => til(l.len()),
-            },
+            None => {
+                let n = match target {
+                    Value::Atom(_) => return Err(QError::Type),
+                    Value::Vector(c) => c.len(),
+                    Value::List(l) => l.len(),
+                };
+                Value::Vector(std::rc::Rc::new(Column::range(n)))
+            }
         };
         apply::amend(target, &index, &value)?;
         // The statement's value is what the index now reads (duplicates: the last one won).
@@ -173,7 +174,6 @@ impl Interpreter {
     }
 }
 
-/// `0 1 .. n-1` as a long vector.
 /// q prints nothing for a line that ends in `;` or whose last statement is an assignment; the
 /// assignment still has a value (`y:x:3`, `1+x:5`), it is just not echoed at the top level.
 fn prints_nothing(ast: &Expr) -> bool {
@@ -184,8 +184,4 @@ fn prints_nothing(ast: &Expr) -> bool {
         Expr::Assignment { .. } | Expr::IndexAssignment { .. } => true,
         _ => false,
     }
-}
-
-fn til(n: usize) -> Value {
-    Value::Vector(std::rc::Rc::new(Column::Long((0..n as i64).collect())))
 }

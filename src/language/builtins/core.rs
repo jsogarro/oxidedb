@@ -3,46 +3,17 @@ use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::language::ops;
 use crate::types::atom::Atom;
-use crate::types::column::{checked_len, Column};
+use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::value::Value;
-use std::rc::Rc;
 
 pub const DEFS: &[BuiltinDef] = &[
-    BuiltinDef {
-        name: "til",
-        arity: 1,
-        call: til,
-    },
-    BuiltinDef {
-        name: "count",
-        arity: 1,
-        call: count,
-    },
-    BuiltinDef {
-        name: "neg",
-        arity: 1,
-        call: neg,
-    },
-    BuiltinDef {
-        name: "enlist",
-        arity: 1,
-        call: enlist,
-    },
-    BuiltinDef {
-        name: "div",
-        arity: 2,
-        call: div,
-    },
-    BuiltinDef {
-        name: "mod",
-        arity: 2,
-        call: modulo,
-    },
-    BuiltinDef {
-        name: "within",
-        arity: 2,
-        call: within,
-    },
+    BuiltinDef::new("til", 1, til),
+    BuiltinDef::new("count", 1, count),
+    BuiltinDef::new("neg", 1, neg),
+    BuiltinDef::new("enlist", 1, enlist),
+    BuiltinDef::new("div", 2, div),
+    BuiltinDef::new("mod", 2, modulo),
+    BuiltinDef::new("within", 2, within),
 ];
 
 fn til(args: &[Value]) -> QResult<Value> {
@@ -52,8 +23,7 @@ fn til(args: &[Value]) -> QResult<Value> {
         Value::Atom(Atom::Boolean(b)) => i64::from(*b),
         _ => return Err(QError::Type),
     };
-    checked_len(n)?;
-    Ok(Value::Vector(Rc::new(Column::Long((0..n).collect()))))
+    Ok(Value::vector(Column::range(checked_len(n)?)))
 }
 
 fn count(args: &[Value]) -> QResult<Value> {
@@ -62,16 +32,13 @@ fn count(args: &[Value]) -> QResult<Value> {
         Value::Vector(c) => c.len(),
         Value::List(items) => items.len(),
     };
-    Ok(Value::Atom(Atom::Integer(
-        i64::try_from(n).unwrap_or(i64::MAX),
-    )))
+    Ok(Value::Atom(Atom::Integer(index_as_long(n))))
 }
 
 fn neg(args: &[Value]) -> QResult<Value> {
     ops::monad_neg(&args[0])
 }
 
-// an atom becomes a one-item vector, anything else a one-item general list
 fn enlist(args: &[Value]) -> QResult<Value> {
     Value::list_checked(vec![args[0].clone()])
 }

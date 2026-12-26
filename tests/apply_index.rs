@@ -9,32 +9,15 @@ use oxidedb::{Interpreter, QError};
 use proptest::prelude::*;
 use std::rc::Rc;
 
+mod common;
+use common::{err, session, show};
+
 const N: i64 = i64::MIN;
 
 fn eval(src: &str) -> Result<Value, QError> {
     Interpreter::new()
         .eval_line(src)
         .map(|v| v.expect("a value"))
-}
-
-/// Evaluate lines in one session; the last result.
-fn session(lines: &[&str]) -> Result<Value, QError> {
-    let mut i = Interpreter::new();
-    let mut last = None;
-    for l in lines {
-        last = i.eval_line(l)?;
-    }
-    Ok(last.expect("a value"))
-}
-
-fn show(lines: &[&str]) -> String {
-    session(lines)
-        .unwrap_or_else(|e| panic!("{lines:?}: {e}"))
-        .to_string()
-}
-
-fn err(lines: &[&str]) -> QError {
-    session(lines).expect_err(&format!("{lines:?}"))
 }
 
 fn vec_of(c: Column) -> Value {

@@ -73,3 +73,31 @@ fn small_index_still_succeeds() {
     let (result, _) = run(&["l:(1;`a)", "l[0 1 0 1]"]);
     assert_eq!(result.unwrap(), "1\n`a\n1\n`a");
 }
+
+#[test]
+fn index_assign_whose_read_back_is_a_vector_obeys_the_vector_cap() {
+    // broadcast atom into repeated positions: read-back is a typed long vector of 1,000,000 items
+    let (result, unchanged) = run(&["l:(1;`a)", "count l[1000000#0]:7"]);
+    assert_eq!(result.as_deref(), Ok("1000000"));
+    assert!(!unchanged);
+
+    // pairwise typed vector into repeated positions: read-back is still a typed long vector
+    let (result, unchanged) = run(&["l:(1;`a)", "v:til 1000000", "count l[1000000#0]:v"]);
+    assert_eq!(result.as_deref(), Ok("1000000"));
+    assert!(!unchanged);
+
+    // broadcast of a temporal atom (no column type) reads back as a general list -> still 'limit
+    let mut i = Interpreter::new();
+    i.eval_line("l:(1;`a)").unwrap();
+    let before = i.get("l").cloned().unwrap();
+    let date = chrono::NaiveDate::from_ymd_opt(2024, 1, 2).unwrap();
+    i.set(
+        "d",
+        oxidedb::types::value::Value::Atom(oxidedb::types::atom::Atom::Date(date)),
+    );
+    assert!(matches!(
+        i.eval_line("l[1000000#0]:d"),
+        Err(QError::Limit(_))
+    ));
+    assert_eq!(i.get("l"), Some(&before));
+}

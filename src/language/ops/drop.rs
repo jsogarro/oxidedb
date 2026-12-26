@@ -1,13 +1,12 @@
-//! `x_y`, by what `x` is: a long atom drops that many items from the front of a list (from the
-//! back when negative); a long vector cuts the list at those indexes; a list with an atom `y`
-//! removes the item at index `y`.
+//! `x_y`: an atom `x` (long or boolean) drops that many items from the front of list `y` (from
+//! the back when negative); a list `x` with an atom `y` removes the item at long index `y`; a
+//! long vector `x` with a list `y` cuts `y` at those indexes.
 
 use super::take::count;
 use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
-use std::rc::Rc;
 
 pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
     match (left, right) {
@@ -18,17 +17,16 @@ pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
 }
 
 fn len(v: &Value) -> QResult<usize> {
-    match v {
-        Value::Atom(_) => Err(QError::Type),
-        Value::Vector(c) => Ok(c.len()),
-        Value::List(l) => Ok(l.len()),
+    if matches!(v, Value::Atom(_)) {
+        return Err(QError::Type);
     }
+    Ok(v.item_count())
 }
 
 /// The items `from..to` of a list; a general list renormalises, as every list built from items.
 fn slice(v: &Value, from: usize, to: usize) -> Value {
     match v {
-        Value::Vector(c) => Value::Vector(Rc::new(c.slice(from, to))),
+        Value::Vector(c) => Value::vector(c.slice(from, to)),
         Value::List(l) => Value::from_items(l[from..to].to_vec()),
         Value::Atom(_) => unreachable!("slice of a list"),
     }
@@ -54,7 +52,11 @@ fn remove_item(list: &Value, index: &Atom) -> QResult<Value> {
         return Ok(list.clone());
     };
     Ok(match list {
-        Value::Vector(c) => Value::Vector(Rc::new(c.without(at))),
+        Value::Vector(c) => {
+            let mut mask = vec![true; len];
+            mask[at] = false;
+            Value::vector(c.filter_mask(&mask, true))
+        }
         Value::List(l) => {
             let kept = l.iter().enumerate().filter(|&(p, _)| p != at);
             Value::from_items(kept.map(|(_, item)| item.clone()).collect())

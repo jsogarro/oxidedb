@@ -1,30 +1,16 @@
 //! Depth indexing `l[i;j]` and `@` as dyadic index on data (`v@i`, `@[v;i]`).
 //! Every pinned result was run in q 4.1 (issue #114 and its verification comment), except
 //! where a test names a deliberate deviation.
-use oxidedb::{Interpreter, QError};
+use oxidedb::QError;
 
-fn session(lines: &[&str]) -> Result<String, QError> {
-    let mut i = Interpreter::new();
-    let mut last = None;
-    for l in lines {
-        last = i.eval_line(l)?;
-    }
-    Ok(last.expect("a value").to_string())
-}
-
-fn show(lines: &[&str]) -> String {
-    session(lines).unwrap_or_else(|e| panic!("{lines:?}: {e}"))
-}
-
-fn err(lines: &[&str]) -> QError {
-    session(lines).expect_err(&format!("{lines:?}"))
-}
+mod common;
+use common::{err, session, show};
 
 /// Runs on a 64 MB thread so a recursion regression fails the test, not the harness.
 fn big(lines: Vec<&'static str>) -> Result<String, QError> {
     std::thread::Builder::new()
         .stack_size(64 * 1024 * 1024)
-        .spawn(move || session(&lines).map(|s| s.chars().take(40).collect()))
+        .spawn(move || session(&lines).map(|v| v.to_string().chars().take(40).collect()))
         .unwrap()
         .join()
         .expect("thread panicked")
@@ -41,6 +27,18 @@ fn at_is_dyadic_index_on_data() {
     assert_eq!(show(&["(1;2 3)@1"]), "2 3");
     assert_eq!(show(&["\"abc\"@1"]), "\"b\"");
     assert_eq!(show(&["1 2 3@1b"]), "2");
+}
+
+#[test]
+fn bracket_at_and_dollar_after_noun_or_keyword_start_a_noun() {
+    assert_eq!(show(&["count @[1 2 3;0 2]"]), "2");
+    assert_eq!(show(&["neg @[1 2 3;0]"]), "-1");
+    assert_eq!(show(&["10 20 30 @[2 1 0;0]"]), "30");
+    assert_eq!(err(&["count $[1;2;3]"]), QError::Nyi("$".into()));
+    // infix and unary forms stay intact
+    assert_eq!(show(&["1 2 3@0 2"]), "1 3");
+    assert_eq!(show(&["`long$1b"]), "1");
+    assert_eq!(show(&["-@[1 2 3;0]"]), "-1");
 }
 
 #[test]
@@ -188,6 +186,53 @@ fn depth_index_result_holding_shared_big_lists_is_a_limit() {
 }
 
 #[test]
+fn non_empty_general_list_index_before_last_position_is_type() {
+    for src in [
+        "(1 2;3 4)[(0 1;1 0);0]",
+        "(1 2;3 4)[enlist 0 1;0]",
+        "(1 2;3 4)[(0 1;1 0);0 1]",
+        "(1 2;3 4)[(0 1;enlist 0);0]",
+        "(1 2;3 4)[(0;1b);0]",
+        "((1 2;3 4);(5 6;7 8))[(0 1;1 0);0]",
+        "((1 2;3 4);(5 6;7 8))[(0 1;1 0);0;0]",
+        "((1 2;3 4);(5 6;7 8))[0;(0 1;1 0);0]",
+    ] {
+        assert_eq!(err(&[src]), QError::Type, "{src}");
+    }
+    // General list at the last position, empty list at any position, collapsed vectors,
+    // and single-index reads remain valid.
+    assert_eq!(show(&["(1 2;3 4)[0;(0 1;1 0)]~(1 2;2 1)"]), "1b");
+    assert_eq!(
+        show(&["(1 2;3 4)[0 1;(0 1;1 0)]~((1 2;2 1);(3 4;4 3))"]),
+        "1b"
+    );
+    assert_eq!(
+        show(&["((1 2;3 4);(5 6;7 8))[0;0;(0 1;1 0)]~(1 2;2 1)"]),
+        "1b"
+    );
+    assert_eq!(
+        show(&["((1 2;3 4);(5 6;7 8))[0;(0 1;1 0)]"]),
+        "1 2 3 4\n3 4 1 2"
+    );
+    assert_eq!(show(&["(1 2;3 4)[();0]~()"]), "1b");
+    assert_eq!(show(&["(1 2;3 4)[0;()]~()"]), "1b");
+    assert_eq!(show(&["(1 2;3 4)[(0;1);0]"]), "1 3");
+    assert_eq!(show(&["(1 2;3 4)[(0 1;1 0)]"]), "1 2 3 4\n3 4 1 2");
+}
+
+#[test]
+fn depth_index_with_leading_atom_uses_the_vector_cap_like_single_index() {
+    let r = big(vec!["count (til 10;1)[0;2000000#0]"]);
+    assert_eq!(r, Ok("2000000".into()));
+    let r2 = big(vec!["count (til 10;1)[0][2000000#0]"]);
+    assert_eq!(r2, Ok("2000000".into()));
+    let r3 = big(vec!["count ((til 10;1);2)[0;0;2000000#0]"]);
+    assert_eq!(r3, Ok("2000000".into()));
+    let r4 = big(vec!["count ((1;`a);2)[0;2000000#0]"]);
+    assert_eq!(r4, Ok("2000000".into()));
+}
+
+#[test]
 fn depth_index_within_the_cap_still_works_on_wide_lists() {
     let r = big(vec![
         "m:(150000#1),150000#`a",
@@ -195,4 +240,20 @@ fn depth_index_within_the_cap_still_works_on_wide_lists() {
         "count l[0 1 2;0]",
     ]);
     assert_eq!(r, Ok("3".into()));
+}
+
+#[test]
+fn depth_index_with_empty_index_within_cap_and_leading_empty() {
+    let r = big(vec!["m:((1 2;3 4);(5 6;7 8))", "count m[900#0;900#0;0#0]"]);
+    assert_eq!(r, Ok("900".into()));
+    let r2 = big(vec![
+        "m:((1 2;3 4);(5 6;7 8))",
+        "m[0#0;900000#0;900000#0]~()",
+    ]);
+    assert_eq!(r2, Ok("1b".into()));
+    let r3 = big(vec![
+        "m:((1 2;3 4);(5 6;7 8))",
+        "m[();900000#0;900000#0]~()",
+    ]);
+    assert_eq!(r3, Ok("1b".into()));
 }

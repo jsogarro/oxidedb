@@ -2,12 +2,13 @@
 //! left. A cast is atomic over lists. Only booleans, longs and floats convert; every other
 //! source or target is `'nyi: cast`, where q casts it.
 
-use super::long_to_float;
+use super::flat::long_to_float;
 use crate::error::{QError, QResult};
 use crate::types::atom::Atom;
-use crate::types::column::Column;
+use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::sym::Sym;
-use crate::types::value::Value;
+use crate::types::value::{Value, MAX_LOGICAL_ITEMS};
+use std::borrow::Cow;
 use std::rc::Rc;
 
 #[derive(Clone, Copy)]
@@ -33,10 +34,14 @@ pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
 
 fn cast(target: Target, v: &Value) -> QResult<Value> {
     match v {
-        Value::Atom(a) => convert(target, a).map(Value::Atom),
-        Value::Vector(c) => convert_column(target, c).map(|c| Value::Vector(Rc::new(c))),
+        Value::Atom(a) => {
+            let col = Column::from_atoms(std::slice::from_ref(a))
+                .ok_or_else(|| QError::Nyi("cast".into()))?;
+            Ok(Value::Atom(convert_column(target, &Rc::new(col))?.get(0)))
+        }
+        Value::Vector(c) => convert_column(target, c).map(Value::Vector),
         // q gives the typed empty list for `()`
-        Value::List(items) if items.is_empty() => Ok(Value::Vector(Rc::new(empty(target)))),
+        Value::List(items) if items.is_empty() => Ok(Value::vector(empty(target))),
         Value::List(items) => items
             .iter()
             .map(|x| cast(target, x))
@@ -53,15 +58,17 @@ fn empty(target: Target) -> Column {
     }
 }
 
-/// The same conversions as [`convert`], over the column without an atom per element. An empty
-/// column of any type gives the empty column of the target.
-fn convert_column(target: Target, c: &Column) -> QResult<Column> {
-    Ok(match (target, c) {
-        (Target::Boolean, Column::Bool(v)) => Column::Bool(v.clone()),
+/// Convert a column without boxing an atom per element; a column already of the target type is
+/// shared. An empty column of any type gives the empty column of the target.
+fn convert_column(target: Target, c: &Rc<Column>) -> QResult<Rc<Column>> {
+    let column = match (target, &**c) {
+        (Target::Boolean, Column::Bool(_))
+        | (Target::Long, Column::Long(_))
+        | (Target::Float, Column::Float(_)) => return Ok(Rc::clone(c)),
+        // q has no boolean null: a null is non-zero
         (Target::Boolean, Column::Long(v)) => Column::Bool(v.iter().map(|&n| n != 0).collect()),
         (Target::Boolean, Column::Float(v)) => Column::Bool(v.iter().map(|&x| x != 0.0).collect()),
         (Target::Long, Column::Bool(v)) => Column::Long(v.iter().map(|&b| i64::from(b)).collect()),
-        (Target::Long, Column::Long(v)) => Column::Long(v.clone()),
         (Target::Long, Column::Float(v)) => {
             Column::Long(v.iter().map(|&x| round_to_long(x)).collect())
         }
@@ -71,30 +78,14 @@ fn convert_column(target: Target, c: &Column) -> QResult<Column> {
         (Target::Float, Column::Long(v)) => {
             Column::Float(v.iter().map(|&n| long_to_float(n)).collect())
         }
-        (Target::Float, Column::Float(v)) => Column::Float(v.clone()),
         _ if c.is_empty() => empty(target),
         _ => return Err(QError::Nyi("cast".into())),
-    })
-}
-
-fn convert(target: Target, a: &Atom) -> QResult<Atom> {
-    Ok(match (target, a) {
-        (Target::Boolean, Atom::Boolean(b)) => Atom::Boolean(*b),
-        // q has no boolean null: a null is non-zero
-        (Target::Boolean, Atom::Integer(n)) => Atom::Boolean(*n != 0),
-        (Target::Boolean, Atom::Float(x)) => Atom::Boolean(*x != 0.0),
-        (Target::Long, Atom::Boolean(b)) => Atom::Integer(i64::from(*b)),
-        (Target::Long, Atom::Integer(n)) => Atom::Integer(*n),
-        (Target::Long, Atom::Float(x)) => Atom::Integer(round_to_long(*x)),
-        (Target::Float, Atom::Boolean(b)) => Atom::Float(f64::from(u8::from(*b))),
-        (Target::Float, Atom::Integer(n)) => Atom::Float(long_to_float(*n)),
-        (Target::Float, Atom::Float(x)) => Atom::Float(*x),
-        _ => return Err(QError::Nyi("cast".into())),
-    })
+    };
+    Ok(Rc::new(column))
 }
 
 /// Half away from zero; `0n` is `0N`, and a float past the long range saturates at `0W` / `-0W`.
-fn round_to_long(x: f64) -> i64 {
+pub(super) fn round_to_long(x: f64) -> i64 {
     if x.is_nan() {
         i64::MIN
     } else {
@@ -113,51 +104,87 @@ fn text(v: &Value) -> Option<String> {
     }
 }
 
-/// A string gives a symbol; a list of strings gives a symbol vector.
+/// A string gives a symbol; a (possibly nested) general list of strings recurses and collapses
+/// flat symbol items into a symbol vector (`()` gives `` `symbol$() ``).
 fn symbol_from_string(v: &Value) -> QResult<Value> {
     if let Some(s) = text(v) {
         return Ok(Value::Atom(Atom::Symbol(Sym::intern(&s))));
     }
-    let Value::List(items) = v else {
-        return Err(QError::Type);
-    };
-    let syms = items
-        .iter()
-        .map(|x| text(x).map(|s| Sym::intern(&s)).ok_or(QError::Type))
-        .collect::<QResult<Vec<_>>>()?;
-    Ok(Value::Vector(Rc::new(Column::Sym(syms))))
-}
-
-/// `string x`: an atom gives its text as a char vector, a vector or list a list of the
-/// strings of its items.
-pub fn string(v: &Value) -> QResult<Value> {
     match v {
-        Value::Atom(a) => Ok(chars(&atom_text(a))),
-        Value::Vector(c) => {
-            Value::check_len_before_build(c.len(), || false)?;
-            let items = (0..c.len()).map(|i| chars(&atom_text(&c.get(i)))).collect();
-            Value::list_checked(items)
-        }
-        Value::List(items) => {
-            Value::list_checked(items.iter().map(string).collect::<QResult<_>>()?)
-        }
+        Value::List(items) if items.is_empty() => Ok(Value::vector(Column::Sym(Vec::new()))),
+        Value::List(items) => items
+            .iter()
+            .map(symbol_from_string)
+            .collect::<QResult<_>>()
+            .map(Value::from_items),
+        _ => Err(QError::Type),
     }
 }
 
-fn chars(s: &str) -> Value {
-    Value::Vector(Rc::new(Column::Char(s.chars().collect())))
+/// `string x`: an atom gives its text as a char vector (capped at `MAX_ELEMS`), a vector or
+/// list a list of the strings of its items (stopping as soon as the logical size passes
+/// `MAX_LOGICAL_ITEMS`).
+pub fn string(v: &Value) -> QResult<Value> {
+    if let Value::Atom(a) = v {
+        return atom_string(a, None);
+    }
+    let mut total = 0u64;
+    let out = string_nested(v, &mut total)?;
+    out.check_nesting(0)?;
+    Ok(out)
+}
+
+fn string_nested(v: &Value, total: &mut u64) -> QResult<Value> {
+    if let Value::Atom(a) = v {
+        return atom_string(a, Some(total));
+    }
+    add_size(total, 1)?;
+    if total.saturating_add(v.item_count() as u64) > MAX_LOGICAL_ITEMS as u64 {
+        return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+    }
+    let items = match v {
+        Value::Vector(c) => (0..c.len())
+            .map(|i| atom_string(&c.get(i), Some(total)))
+            .collect::<QResult<_>>()?,
+        Value::List(list) => list
+            .iter()
+            .map(|x| string_nested(x, total))
+            .collect::<QResult<_>>()?,
+        Value::Atom(_) => unreachable!("atom returned above"),
+    };
+    Ok(Value::List(Rc::new(items)))
+}
+
+fn add_size(total: &mut u64, n: u64) -> QResult<()> {
+    *total = total.saturating_add(n);
+    if *total > MAX_LOGICAL_ITEMS as u64 {
+        return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
+    }
+    Ok(())
+}
+
+fn atom_string(a: &Atom, total: Option<&mut u64>) -> QResult<Value> {
+    let s = atom_text(a);
+    let len = s.chars().count();
+    checked_len(index_as_long(len))?;
+    if let Some(total) = total {
+        add_size(total, (len as u64).max(1))?;
+    }
+    let mut chars = Vec::with_capacity(len);
+    chars.extend(s.chars());
+    Ok(Value::vector(Column::Char(chars)))
 }
 
 /// The text of an atom as q's `string` gives it: nulls are empty, floats print in the
 /// console's seven digits without the `f` suffix.
-fn atom_text(a: &Atom) -> String {
+fn atom_text(a: &Atom) -> Cow<'static, str> {
     match a {
-        Atom::Character(c) => c.to_string(),
-        Atom::Boolean(b) => u8::from(*b).to_string(),
-        Atom::Symbol(s) => s.as_str().to_string(),
-        _ if a.is_null() => String::new(),
-        Atom::Float(x) if x.is_infinite() => format!("{}0w", if *x < 0.0 { "-" } else { "" }),
-        Atom::Float(x) => crate::types::atom::float_digits(*x).0,
-        _ => a.to_string(),
+        Atom::Character(c) => Cow::Owned(c.to_string()),
+        Atom::Boolean(b) => Cow::Borrowed(if *b { "1" } else { "0" }),
+        Atom::Symbol(s) => Cow::Borrowed(s.as_str()),
+        _ if a.is_null() => Cow::Borrowed(""),
+        Atom::Float(x) if x.is_infinite() => Cow::Borrowed(if *x < 0.0 { "-0w" } else { "0w" }),
+        Atom::Float(x) => Cow::Owned(crate::types::atom::float_digits(*x).0),
+        _ => Cow::Owned(a.to_string()),
     }
 }

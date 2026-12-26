@@ -1,5 +1,7 @@
-use oxidedb::{Interpreter, Lexer, Parser};
+use oxidedb::types::column::Column;
+use oxidedb::{Atom, Interpreter, Lexer, Parser, Value};
 use proptest::prelude::*;
+use std::rc::Rc;
 
 // Mostly well-formed expressions (so cases reach the parser and interpreter), with a little
 // noise from tokens that are unlexable or ungrammatical. Always cut to 16 tokens, which keeps
@@ -23,7 +25,8 @@ fn operand() -> impl Strategy<Value = String> {
 fn chain(atom: impl Strategy<Value = String>) -> impl Strategy<Value = String> {
     let op = prop::sample::select(
         &[
-            "+", "-", "*", "%", "=", "<", ">", "<>", "<=", ">=", "#", ",", "!",
+            "+", "-", "*", "%", "=", "<", ">", "<>", "<=", ">=", "#", ",", "!", "|", "&", "~", "^",
+            "?", "_", "$", "@", "in", "except", "inter", "union", "within", "div", "mod",
         ][..],
     );
     (
@@ -82,7 +85,8 @@ const NUMS: &[&str] = &[
     "-(-9223372036854775808)",
 ];
 const OPS: &[&str] = &[
-    "+", "-", "*", "%", "=", "<", ">", "<>", "<=", ">=", "#", ",", "!",
+    "+", "-", "*", "%", "=", "<", ">", "<>", "<=", ">=", "#", ",", "!", "|", "&", "~", "^", "?",
+    "_", "$", "@",
 ];
 
 /// Lexer -> Parser -> Interpreter -> Display, ignoring every `Err`; only a panic fails.
@@ -178,6 +182,31 @@ const APPLY: &[&str] = &[
     "w[0]:",
     "v[0]+:",
     "enlist",
+    "first",
+    "last",
+    "reverse",
+    "where",
+    "null",
+    "not",
+    "raze",
+    "sum",
+    "prd",
+    "min",
+    "max",
+    "avg",
+    "distinct",
+    "asc",
+    "desc",
+    "iasc",
+    "idesc",
+    "string",
+    "in",
+    "except",
+    "inter",
+    "union",
+    "within",
+    "div",
+    "mod",
     "l",
     "()",
     "(1;`a)",
@@ -327,4 +356,83 @@ fn token_soup_reaches_interpreter() {
         ok >= 300,
         "only {ok}/10000 cases evaluated to a multi-token value"
     );
+}
+
+fn long_item() -> impl Strategy<Value = i64> {
+    prop_oneof![
+        4 => -5i64..=5,
+        2 => prop::sample::select(&[i64::MIN, -i64::MAX, i64::MAX, -1, 0, 1][..]),
+        4 => any::<i64>(),
+    ]
+}
+
+fn longs(v: Vec<i64>) -> Value {
+    Value::Vector(Rc::new(Column::Long(v)))
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(1024))]
+
+    #[test]
+    fn asc_is_sorted_permutation(v in proptest::collection::vec(long_item(), 0..=64)) {
+        let mut interp = Interpreter::new();
+        interp.set("x", longs(v.clone()));
+        let Value::Vector(c) = interp.eval_line("asc x").unwrap().unwrap() else {
+            panic!("asc x did not return a vector");
+        };
+        let Column::Long(sorted) = &*c else {
+            panic!("asc x did not return a long vector");
+        };
+        prop_assert!(sorted.windows(2).all(|w| w[0] <= w[1]));
+        let mut expected = v;
+        expected.sort();
+        prop_assert_eq!(sorted, &expected);
+    }
+
+    #[test]
+    fn div_mod_reconstructs_dividend(
+        pairs in proptest::collection::vec(
+            (
+                prop_oneof![
+                    4 => -100i64..=100,
+                    6 => (-i64::MAX / 2)..=(i64::MAX / 2),
+                ],
+                prop_oneof![
+                    4 => 1i64..=100,
+                    6 => 1i64..=(i64::MAX / 2),
+                ],
+            ),
+            0..=64,
+        )
+    ) {
+        let (xs, ys): (Vec<i64>, Vec<i64>) = pairs.into_iter().unzip();
+        let mut interp = Interpreter::new();
+        interp.set("x", longs(xs.clone()));
+        interp.set("y", longs(ys));
+        let got = interp.eval_line("((x div y)*y)+x mod y").unwrap().unwrap();
+        prop_assert_eq!(got, longs(xs));
+    }
+
+    #[test]
+    fn every_item_is_in_its_own_vector(v in proptest::collection::vec(long_item(), 0..=64)) {
+        let mut interp = Interpreter::new();
+        let n = v.len();
+        interp.set("x", longs(v));
+        let got = interp.eval_line("x in x").unwrap().unwrap();
+        prop_assert_eq!(got, Value::Vector(Rc::new(Column::Bool(vec![true; n]))));
+    }
+
+    #[test]
+    fn count_distinct_is_at_most_count(v in proptest::collection::vec(long_item(), 0..=64)) {
+        let mut interp = Interpreter::new();
+        interp.set("x", longs(v));
+        let Value::Atom(Atom::Integer(d)) = interp.eval_line("count distinct x").unwrap().unwrap()
+        else {
+            panic!("count distinct x did not return a long");
+        };
+        let Value::Atom(Atom::Integer(n)) = interp.eval_line("count x").unwrap().unwrap() else {
+            panic!("count x did not return a long");
+        };
+        prop_assert!(d <= n, "count distinct x = {d} > count x = {n}");
+    }
 }

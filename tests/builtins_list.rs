@@ -103,6 +103,9 @@ fn where_book_example() {
 #[test]
 fn reverse_vectors_atoms_and_lists() {
     assert_eq!(show("reverse 1 2 3"), "3 2 1");
+    assert_eq!(show("reverse 100b"), "001b");
+    assert_eq!(show("reverse 1 2.5 3f"), "3 2.5 1");
+    assert_eq!(show("reverse `a`b`c"), "`c`b`a");
     assert_eq!(show("reverse \"abc\""), "\"cba\"");
     assert_eq!(show("reverse 5"), "5");
     assert_eq!(show("reverse 0#0"), "`long$()");
@@ -166,6 +169,11 @@ fn not_is_zero_test() {
 #[test]
 fn not_on_symbols_is_nyi_as_in_q() {
     assert!(matches!(err("not `a"), QError::Nyi(_)));
+    assert_eq!(err("not 0#`"), QError::Type);
+    assert_eq!(err("not `a`b"), QError::Type);
+    assert_eq!(err("not (1;`a`b)"), QError::Type);
+    assert_eq!(show("null 0#`"), "`boolean$()");
+    assert_eq!(show("null `a`"), "01b");
 }
 
 #[test]
@@ -202,6 +210,32 @@ fn raze_joins_one_level() {
 fn raze_of_a_vector_or_atom_is_a_vector() {
     assert_eq!(show("raze 1 2"), "1 2");
     assert_eq!(show("raze 5"), ",5");
+}
+
+#[test]
+fn raze_of_empty_typed_vectors_keeps_first_vector_type() {
+    for src in [
+        "(raze enlist 0#0)~0#0",
+        "(raze (0#0;0#0))~0#0",
+        "(raze (0#0;0#0f))~0#0",
+        "(raze (0#0f;0#0))~0#0f",
+        "(raze (0#0b;0#0))~0#0b",
+        "(raze (0#`;0#`))~0#`",
+        "(raze (\"\";\"\"))~\"\"",
+        "(raze (\"\";0#0))~\"\"",
+        "(raze (0#0;()))~0#0",
+        "(raze (();0#0))~0#0",
+        "(raze (();0#0f))~0#0f",
+        "(raze (0#0;();0#0f))~0#0",
+        "(raze ())~()",
+        "(raze enlist ())~()",
+        "(raze (();()))~()",
+        "(raze (0#0;1#0f))~1#0f",
+        "(raze (0#0f;1 2))~1 2",
+        "(raze (();0#0;1#0f))~1#0f",
+    ] {
+        assert_eq!(show(src), "1b", "{src}");
+    }
 }
 
 #[test]

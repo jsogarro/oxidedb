@@ -1,14 +1,14 @@
 //! `+ - * %` over atoms, vectors and general lists, atomic as in q.
 //! Bool promotes to long; long with float is float; `%` is always float.
 
-use super::{atomic, long_to_float, Flat};
+use super::atomic;
+use super::flat::{long_to_float, Flat};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
 use std::borrow::Cow;
-use std::rc::Rc;
 
 /// i64::MIN is reserved for the long null, so producing it counts as overflow.
 fn checked(result: Option<i64>) -> QResult<i64> {
@@ -159,7 +159,7 @@ fn scalar(a: &Atom) -> QResult<Scalar> {
 }
 
 pub fn dyad(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
-    atomic(verb, left, right, flat)
+    atomic(left, right, |l, r| flat(verb, l, r))
 }
 
 fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
@@ -178,7 +178,7 @@ fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
 }
 
 fn column_value(c: Column) -> Value {
-    Value::Vector(Rc::new(c))
+    Value::vector(c)
 }
 
 pub fn neg(v: &Value) -> QResult<Value> {

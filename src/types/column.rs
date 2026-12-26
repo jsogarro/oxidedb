@@ -1,5 +1,6 @@
-use super::atom::{float_eq, float_order, hash_float, Atom};
+use super::atom::{float_eq, float_key, float_order, Atom};
 use super::sym::Sym;
+use super::value::Value;
 use crate::error::{QError, QResult};
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
@@ -15,6 +16,11 @@ pub fn checked_len(n: i64) -> QResult<usize> {
         .ok()
         .filter(|&n| n <= MAX_ELEMS)
         .ok_or(QError::Domain)
+}
+
+/// Convert an index or length to a q long; counts are capped at `MAX_ELEMS`, so it cannot saturate.
+pub fn index_as_long(n: usize) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
 }
 
 /// A typed vector. Mixed data is never a `Column`.
@@ -66,12 +72,7 @@ impl Ord for Column {
                 .find(|o| o.is_ne())
                 .unwrap_or_else(|| a.len().cmp(&b.len())),
             (Column::Char(a), Column::Char(b)) => a.cmp(b),
-            (Column::Sym(a), Column::Sym(b)) => a
-                .iter()
-                .zip(b)
-                .map(|(x, y)| Atom::Symbol(*x).cmp(&Atom::Symbol(*y)))
-                .find(|o| o.is_ne())
-                .unwrap_or_else(|| a.len().cmp(&b.len())),
+            (Column::Sym(a), Column::Sym(b)) => a.cmp(b),
             _ => self.type_code().cmp(&other.type_code()),
         }
     }
@@ -92,7 +93,7 @@ impl Hash for Column {
             Column::Float(v) => {
                 v.len().hash(state);
                 for x in v {
-                    hash_float(*x, state);
+                    float_key(*x).hash(state);
                 }
             }
             Column::Char(v) => v.hash(state),
@@ -102,6 +103,11 @@ impl Hash for Column {
 }
 
 impl Column {
+    /// `0 1 .. n-1`.
+    pub fn range(n: usize) -> Column {
+        Column::Long((0i64..).take(n).collect())
+    }
+
     /// q list type code (positive).
     pub fn type_code(&self) -> i8 {
         match self {
@@ -151,6 +157,11 @@ impl Column {
         .unwrap_or_else(|| self.null_atom())
     }
 
+    /// Every element as a boxed atom value.
+    pub fn atoms(&self) -> Vec<Value> {
+        (0..self.len()).map(|i| Value::Atom(self.get(i))).collect()
+    }
+
     /// Typed gather: element `idx[k]` for each `k`. Negative and out-of-range
     /// indices give the typed null; an empty `idx` gives an empty column of
     /// the same type.
@@ -175,21 +186,30 @@ impl Column {
         }
     }
 
-    /// The elements at `idx`, each in range, in that order.
-    pub fn permute(&self, idx: &[usize]) -> Column {
-        fn pick<T: Copy>(v: &[T], idx: &[usize]) -> Vec<T> {
-            idx.iter().map(|&i| v[i]).collect()
+    /// The elements whose slot in `mask` equals `wanted`, in order.
+    #[must_use]
+    pub fn filter_mask(&self, mask: &[bool], wanted: bool) -> Column {
+        fn pick<T: Copy>(v: &[T], mask: &[bool], wanted: bool) -> Vec<T> {
+            let count = mask.iter().take(v.len()).filter(|&&m| m == wanted).count();
+            let mut out = Vec::with_capacity(count);
+            for (&x, &m) in v.iter().zip(mask) {
+                if m == wanted {
+                    out.push(x);
+                }
+            }
+            out
         }
         match self {
-            Column::Bool(v) => Column::Bool(pick(v, idx)),
-            Column::Long(v) => Column::Long(pick(v, idx)),
-            Column::Float(v) => Column::Float(pick(v, idx)),
-            Column::Char(v) => Column::Char(pick(v, idx)),
-            Column::Sym(v) => Column::Sym(pick(v, idx)),
+            Column::Bool(v) => Column::Bool(pick(v, mask, wanted)),
+            Column::Long(v) => Column::Long(pick(v, mask, wanted)),
+            Column::Float(v) => Column::Float(pick(v, mask, wanted)),
+            Column::Char(v) => Column::Char(pick(v, mask, wanted)),
+            Column::Sym(v) => Column::Sym(pick(v, mask, wanted)),
         }
     }
 
     /// The elements `from..to`, copied as they lie.
+    #[must_use]
     pub fn slice(&self, from: usize, to: usize) -> Column {
         match self {
             Column::Bool(v) => Column::Bool(v[from..to].to_vec()),
@@ -197,20 +217,6 @@ impl Column {
             Column::Float(v) => Column::Float(v[from..to].to_vec()),
             Column::Char(v) => Column::Char(v[from..to].to_vec()),
             Column::Sym(v) => Column::Sym(v[from..to].to_vec()),
-        }
-    }
-
-    /// All elements but the one at `at`, which must be in range.
-    pub fn without(&self, at: usize) -> Column {
-        fn skip<T: Copy>(v: &[T], at: usize) -> Vec<T> {
-            [&v[..at], &v[at + 1..]].concat()
-        }
-        match self {
-            Column::Bool(v) => Column::Bool(skip(v, at)),
-            Column::Long(v) => Column::Long(skip(v, at)),
-            Column::Float(v) => Column::Float(skip(v, at)),
-            Column::Char(v) => Column::Char(skip(v, at)),
-            Column::Sym(v) => Column::Sym(skip(v, at)),
         }
     }
 
@@ -244,15 +250,28 @@ impl Column {
     pub fn take(&self, n: i64) -> QResult<Column> {
         let count = checked_len(n.checked_abs().ok_or(QError::Domain)?)?;
         let len = self.len();
-        if len == 0 {
-            return Ok(self.index(&vec![-1; count]));
-        }
-        let start = if n < 0 { (len - count % len) % len } else { 0 };
-        if count <= len {
+        let start = if n < 0 && len > 0 {
+            (len - count % len) % len
+        } else {
+            0
+        };
+        if len > 0 && count <= len {
             return Ok(self.slice(start, start + count));
         }
-        let idx: Vec<i64> = (0..count).map(|k| ((start + k) % len) as i64).collect();
-        Ok(self.index(&idx))
+        // an empty column repeats its null
+        fn repeat<T: Copy>(v: &[T], null: T, start: usize, count: usize) -> Vec<T> {
+            if v.is_empty() {
+                return vec![null; count];
+            }
+            v.iter().copied().cycle().skip(start).take(count).collect()
+        }
+        Ok(match self {
+            Column::Bool(v) => Column::Bool(repeat(v, false, start, count)),
+            Column::Long(v) => Column::Long(repeat(v, i64::MIN, start, count)),
+            Column::Float(v) => Column::Float(repeat(v, f64::NAN, start, count)),
+            Column::Char(v) => Column::Char(repeat(v, ' ', start, count)),
+            Column::Sym(v) => Column::Sym(repeat(v, Sym::NULL, start, count)),
+        })
     }
 
     /// Join two columns of the same type; `None` when the types differ so the

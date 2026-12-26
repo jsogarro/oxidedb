@@ -2,15 +2,10 @@
 //! long vectors; every other long keeps its digits. O has no `0W` literal (the lexer reports it
 //! as `nyi`), so the values are built by arithmetic or taken from a literal's digits.
 
-use oxidedb::{Atom, Column, Interpreter};
+use oxidedb::{Atom, Column};
 
-fn shown(src: &str) -> String {
-    Interpreter::new()
-        .eval_line(src)
-        .unwrap()
-        .unwrap()
-        .to_string()
-}
+mod common;
+use common::run as shown;
 
 #[test]
 fn the_long_infinities_print_as_0w_and_minus_0w() {

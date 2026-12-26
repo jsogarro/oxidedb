@@ -1,29 +1,8 @@
 //! `sum prd min max avg`. Every expected result is a row of the verification comment on
 //! issue #110 or was run in q 4.1; where O differs from q on purpose the test says so.
 
-use oxidedb::{Interpreter, Value};
-
-fn run(src: &str) -> String {
-    match Interpreter::new().eval_line(src) {
-        Ok(Some(v)) => v.to_string(),
-        Ok(None) => String::new(),
-        Err(e) => e.to_string(),
-    }
-}
-
-fn check(rows: &[(&str, &str)]) {
-    for (src, want) in rows {
-        assert_eq!(run(src), *want, "{src}");
-    }
-}
-
-/// q returns an empty general list `()` for these.
-fn is_empty_list(src: &str) -> bool {
-    matches!(
-        Interpreter::new().eval_line(src),
-        Ok(Some(Value::List(items))) if items.is_empty()
-    )
-}
+mod common;
+use common::{check, is_empty_list, run};
 
 #[test]
 fn sum_over_vectors_and_atoms() {
@@ -275,4 +254,60 @@ fn q4m_ch1_s1_11_functions_on_lists() {
 #[test]
 fn q4m_ch3_s3_4_5_lists_with_expressions() {
     assert_eq!(run("L2:40 50; sum L2"), "90");
+}
+
+/// Verified in q 4.1: item-wise `min`/`max` over a nested list keep boolean items boolean.
+#[test]
+fn max_and_min_over_nested_booleans_stay_boolean() {
+    check(&[
+        ("min (1b;(0b;1b))", "01b"),
+        ("max (1b;(0b;1b))", "11b"),
+        ("max (1b;0b)", "1b"),
+    ]);
+}
+
+/// Verified in q 4.1: general-list `min` and `max` fold items with `&` and `|`, where nulls
+/// are the lowest value (unlike a simple vector, where nulls are skipped).
+#[test]
+fn general_list_min_and_max_use_verb_null_ordering() {
+    check(&[
+        ("min (1 0N;5 6)", "1 0N"),
+        ("min (1.5 0n;2 3)", "1.5 0n"),
+        ("min (0N 2;3 0N)", "0N 0N"),
+        ("min (1 2;0N)", "0N 0N"),
+        ("min (2;1 0N)", "1 0N"),
+        ("min (1 0N;0N 0N)", "0N 0N"),
+        ("min (1b;2 0N)", "1 0N"),
+        ("min (1.5;2 0N)", "1.5 0n"),
+        ("min (1 2;3 4;0N 1)", "0N 1"),
+        ("min (0w;1 0n)", "1 0n"),
+        ("(min ((1 0N;2 3);(0 5;0N 1)))~(0 0N;0N 1)", "1b"),
+        ("max (1 0N;3 4)", "3 4"),
+        ("max (0N 2;3 0N)", "3 2"),
+        ("max (1 0N;0N 0N)", "1 0N"),
+        ("max (0N 0N;0N 0N)", "0N 0N"),
+        ("max (1.5;2 0N)", "2 1.5"),
+        ("(max ((1 0N;2 3);(0 5;0N 1)))~(1 5;2 3)", "1b"),
+        ("min (\"ab\";\"ba\")", "\"aa\""),
+        ("max (\"ab\";\"ba\")", "\"bb\""),
+        ("min (`a`b;`b`a)", "'type"),
+        ("min (1;`a)", "'type"),
+        ("min (0N;(0N;0N))", "0N 0N"),
+        ("(1 0N)&5 6", "1 0N"),
+        ("max (1;\"a\")", "'type"),
+    ]);
+}
+
+/// Verified in q 4.1: a one-item list is its item, as in q.
+#[test]
+fn one_item_general_list_aggregates() {
+    check(&[
+        ("sum enlist \"ab\"", "\"ab\""),
+        ("max enlist `a`b", "`a`b"),
+        ("min enlist 1 0N", "1 0N"),
+        ("sum enlist 1 0N", "1 0N"),
+        ("prd enlist 1 0N", "1 0N"),
+        ("avg enlist 1 0N", "1 0n"),
+        ("avg enlist `a`b", "'type"),
+    ]);
 }

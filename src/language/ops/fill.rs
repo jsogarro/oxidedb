@@ -1,74 +1,114 @@
 //! `x^y`: `y` with its nulls replaced by `x`, atomic like the arithmetic verbs. A long meets a
-//! float as a float; any other mix of types is `'type`. q has no vector-by-atom fill (`'nyi`).
+//! float as a float; any other mix of types is `'type`. q has no list-by-atom fill (`'nyi`).
 
-use super::{atomic, long_to_float, Flat};
+use super::atomic;
+use super::flat::{long_to_float, Flat};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::sym::Sym;
 use crate::types::value::Value;
-use std::rc::Rc;
 
 pub fn dyad(left: &Value, right: &Value) -> QResult<Value> {
-    atomic(Verb::Fill, left, right, leaf)
+    match (left, right) {
+        (Value::List(_) | Value::Vector(_), Value::Atom(_)) => {
+            Err(QError::Nyi(Verb::Fill.symbol().into()))
+        }
+        (Value::Atom(_), Value::List(r)) => r
+            .iter()
+            .map(|y| dyad(left, y))
+            .collect::<QResult<_>>()
+            .map(Value::from_items),
+        (Value::List(l), Value::List(r)) => pairwise(l, r),
+        (Value::List(l), Value::Vector(c)) if l.len() != c.len() => Err(QError::Length),
+        (Value::Vector(c), Value::List(r)) if c.len() != r.len() => Err(QError::Length),
+        (Value::List(l), Value::Vector(c)) => pairwise(l, &c.atoms()),
+        (Value::Vector(c), Value::List(r)) => pairwise(&c.atoms(), r),
+        _ => atomic(left, right, leaf),
+    }
 }
 
-fn leaf(verb: Verb, x: Flat, y: Flat) -> QResult<Value> {
+fn pairwise(l: &[Value], r: &[Value]) -> QResult<Value> {
+    if l.len() != r.len() {
+        return Err(QError::Length);
+    }
+    l.iter()
+        .zip(r)
+        .map(|(x, y)| dyad(x, y))
+        .collect::<QResult<_>>()
+        .map(Value::from_items)
+}
+
+fn leaf(x: Flat, y: Flat) -> QResult<Value> {
     match (x, y) {
         (Flat::Atom(a), Flat::Atom(b)) => fill(a, b).map(Value::Atom),
-        (Flat::Atom(a), Flat::Col(c)) if c.is_empty() => Ok(empty(matches!(a, Atom::Float(_)), c)),
         (Flat::Atom(a), Flat::Col(c)) => {
             let x = Column::from_atoms(std::slice::from_ref(a)).ok_or(QError::Type)?;
             vector(&x, c)
         }
-        (Flat::Col(c), Flat::Col(d)) if d.is_empty() => Ok(empty(matches!(c, Column::Float(_)), d)),
         (Flat::Col(c), Flat::Col(d)) => vector(c, d),
-        (Flat::Col(_), Flat::Atom(_)) => Err(QError::Nyi(verb.symbol().into())),
+        (Flat::Col(_), Flat::Atom(_)) => Err(QError::Nyi(Verb::Fill.symbol().into())),
     }
 }
 
-/// An empty result has `like`'s type, or float when the left operand is a float and `like` a long.
-fn empty(left_is_float: bool, like: &Column) -> Value {
-    let column = match like {
-        Column::Long(_) if left_is_float => Column::Float(Vec::new()),
-        _ => like.clone(),
+/// An empty `held` is not filled, but its types are still checked: a symbol meets only a symbol,
+/// a character meeting a boolean, long or float gives an empty char vector, and a boolean, long
+/// or float meets another of the three as the wider of the two.
+fn empty(fills: &Column, held: &Column) -> QResult<Column> {
+    Ok(match (fills, held) {
+        (Column::Sym(_), Column::Sym(_)) => held.clone(),
+        (Column::Sym(_), _) | (_, Column::Sym(_)) => return Err(QError::Type),
+        (Column::Char(_), Column::Bool(_) | Column::Long(_) | Column::Float(_)) => {
+            Column::Char(Vec::new())
+        }
+        (Column::Long(_), Column::Bool(_)) => Column::Long(Vec::new()),
+        (Column::Float(_), Column::Bool(_) | Column::Long(_)) => Column::Float(Vec::new()),
+        _ => held.clone(),
+    })
+}
+
+fn vector(fills: &Column, held: &Column) -> QResult<Value> {
+    let column = if held.is_empty() {
+        empty(fills, held)?
+    } else {
+        fill_columns(fills, held)?
     };
-    Value::Vector(Rc::new(column))
+    Ok(Value::vector(column))
 }
 
-fn vector(x: &Column, y: &Column) -> QResult<Value> {
-    fill_columns(x, y).map(|c| Value::Vector(Rc::new(c)))
-}
-
-/// `y` with each null replaced by the item of `x` at its position (the only item of a
-/// one-item `x` serves every position); a long meets a float as a float.
-fn fill_columns(x: &Column, y: &Column) -> QResult<Column> {
-    fn put<T: Copy>(y: &[T], x: impl Fn(usize) -> T, is_null: impl Fn(T) -> bool) -> Vec<T> {
-        let filled = y.iter().enumerate();
-        filled
-            .map(|(i, &v)| if is_null(v) { x(i) } else { v })
+/// `held` with each null replaced by the item of `fills` at its position (the only item of a
+/// one-item `fills` serves every position); a long meets a float as a float.
+fn fill_columns(fills: &Column, held: &Column) -> QResult<Column> {
+    fn put<T: Copy>(held: &[T], fill: impl Fn(usize) -> T, is_null: impl Fn(T) -> bool) -> Vec<T> {
+        let items = held.iter().enumerate();
+        items
+            .map(|(at, &item)| if is_null(item) { fill(at) } else { item })
             .collect()
     }
-    let at = |i: usize| if x.len() == 1 { 0 } else { i };
-    Ok(match (x, y) {
-        (Column::Long(a), Column::Long(b)) => Column::Long(put(b, |i| a[at(i)], |n| n == i64::MIN)),
-        (Column::Long(a), Column::Float(b)) => {
-            Column::Float(put(b, |i| long_to_float(a[at(i)]), f64::is_nan))
+    let pos = |at: usize| if fills.len() == 1 { 0 } else { at };
+    Ok(match (fills, held) {
+        (Column::Long(f), Column::Long(h)) => {
+            Column::Long(put(h, |at| f[pos(at)], |n| n == i64::MIN))
         }
-        (Column::Float(a), Column::Long(b)) => Column::Float(
-            b.iter()
+        (Column::Long(f), Column::Float(h)) => {
+            Column::Float(put(h, |at| long_to_float(f[pos(at)]), f64::is_nan))
+        }
+        (Column::Float(f), Column::Long(h)) => Column::Float(
+            h.iter()
                 .enumerate()
-                .map(|(i, &n)| match long_to_float(n) {
-                    v if v.is_nan() => a[at(i)],
-                    v => v,
+                .map(|(at, &n)| match long_to_float(n) {
+                    item if item.is_nan() => f[pos(at)],
+                    item => item,
                 })
                 .collect(),
         ),
-        (Column::Float(a), Column::Float(b)) => Column::Float(put(b, |i| a[at(i)], f64::is_nan)),
-        (Column::Char(a), Column::Char(b)) => Column::Char(put(b, |i| a[at(i)], |c| c == ' ')),
-        (Column::Sym(a), Column::Sym(b)) => Column::Sym(put(b, |i| a[at(i)], |s| s == Sym::NULL)),
-        (Column::Bool(_), Column::Bool(b)) => Column::Bool(b.clone()),
+        (Column::Float(f), Column::Float(h)) => Column::Float(put(h, |at| f[pos(at)], f64::is_nan)),
+        (Column::Char(f), Column::Char(h)) => Column::Char(put(h, |at| f[pos(at)], |c| c == ' ')),
+        (Column::Sym(f), Column::Sym(h)) => {
+            Column::Sym(put(h, |at| f[pos(at)], |s| s == Sym::NULL))
+        }
+        (Column::Bool(_), Column::Bool(h)) => Column::Bool(h.clone()),
         _ => return Err(QError::Type),
     })
 }

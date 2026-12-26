@@ -1,84 +1,101 @@
 use super::BuiltinDef;
 use crate::error::{QError, QResult};
-use crate::types::atom::{float_order, Atom};
-use crate::types::column::Column;
+use crate::types::atom::float_order;
+use crate::types::column::{index_as_long, Column};
+use crate::types::sym::Sym;
 use crate::types::value::Value;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
 pub const DEFS: &[BuiltinDef] = &[
-    BuiltinDef {
-        name: "asc",
-        arity: 1,
-        call: asc,
-    },
-    BuiltinDef {
-        name: "desc",
-        arity: 1,
-        call: desc,
-    },
-    BuiltinDef {
-        name: "iasc",
-        arity: 1,
-        call: iasc,
-    },
-    BuiltinDef {
-        name: "idesc",
-        arity: 1,
-        call: idesc,
-    },
+    BuiltinDef::new("asc", 1, asc),
+    BuiltinDef::new("desc", 1, desc),
+    BuiltinDef::new("iasc", 1, iasc),
+    BuiltinDef::new("idesc", 1, idesc),
 ];
 
-/// Sorts the positions `idx` by `x`, stable. Descending reverses the comparison rather than the
-/// result, so equal items keep their original order.
-fn sort_by<T>(idx: &mut [usize], x: &[T], descending: bool, cmp: impl Fn(&T, &T) -> Ordering) {
+fn order<T>(descending: bool, cmp: impl Fn(&T, &T) -> Ordering, a: &T, b: &T) -> Ordering {
     if descending {
-        idx.sort_by(|&i, &j| cmp(&x[j], &x[i]));
+        cmp(b, a)
     } else {
-        idx.sort_by(|&i, &j| cmp(&x[i], &x[j]));
+        cmp(a, b)
     }
 }
 
-/// The positions that sort `v`, stable.
-fn order(v: &Value, descending: bool) -> QResult<Vec<usize>> {
-    match v {
-        Value::Atom(_) => Err(QError::Rank),
-        Value::Vector(c) => {
-            let mut idx: Vec<usize> = (0..c.len()).collect();
-            match &**c {
-                Column::Bool(x) => sort_by(&mut idx, x, descending, bool::cmp),
-                Column::Long(x) => sort_by(&mut idx, x, descending, i64::cmp),
-                Column::Float(x) => sort_by(&mut idx, x, descending, |a, b| float_order(*a, *b)),
-                Column::Char(x) => sort_by(&mut idx, x, descending, char::cmp),
-                Column::Sym(x) => sort_by(&mut idx, x, descending, |a, b| {
-                    Atom::Symbol(*a).cmp(&Atom::Symbol(*b))
-                }),
-            }
-            Ok(idx)
-        }
-        Value::List(items) => {
-            // q 4.1 sorts or refuses a mixed list inconsistently, so O refuses it outright
-            let kind = items.first().map(Value::type_code);
-            if items.iter().any(|x| Some(x.type_code()) != kind) {
-                return Err(QError::Nyi("sort of a mixed list".into()));
-            }
-            let mut idx: Vec<usize> = (0..items.len()).collect();
-            sort_by(&mut idx, items, descending, Value::cmp);
-            Ok(idx)
-        }
+fn sort_slice<T: Copy>(x: &[T], descending: bool, cmp: impl Fn(&T, &T) -> Ordering) -> Vec<T> {
+    let mut out = x.to_vec();
+    out.sort_by(|a, b| order(descending, &cmp, a, b));
+    out
+}
+
+fn sort_column(c: &Column, descending: bool) -> Column {
+    match c {
+        Column::Bool(x) => Column::Bool(sort_slice(x, descending, bool::cmp)),
+        Column::Long(x) => Column::Long(sort_slice(x, descending, i64::cmp)),
+        Column::Float(x) => Column::Float(sort_slice(x, descending, |a, b| float_order(*a, *b))),
+        Column::Char(x) => Column::Char(sort_slice(x, descending, char::cmp)),
+        Column::Sym(x) => Column::Sym(sort_slice(x, descending, Sym::cmp)),
     }
 }
 
-fn permute(v: &Value, idx: &[usize]) -> Value {
-    match v {
-        Value::Vector(c) => Value::Vector(Rc::new(c.permute(idx))),
-        Value::List(items) => Value::List(Rc::new(idx.iter().map(|&i| items[i].clone()).collect())),
-        Value::Atom(_) => v.clone(),
+fn sort_pairs<T: Copy>(x: &[T], descending: bool, cmp: impl Fn(&T, &T) -> Ordering) -> Vec<i64> {
+    let mut pairs: Vec<(T, i64)> = x
+        .iter()
+        .enumerate()
+        .map(|(i, &k)| (k, index_as_long(i)))
+        .collect();
+    // every position is distinct, so breaking ties ascending makes the order strict and total;
+    // unstable sort produces the same stable result without a scratch allocation
+    pairs.sort_unstable_by(|a, b| order(descending, &cmp, &a.0, &b.0).then_with(|| a.1.cmp(&b.1)));
+    pairs.into_iter().map(|(_, i)| i).collect()
+}
+
+fn column_positions(c: &Column, descending: bool) -> Vec<i64> {
+    match c {
+        Column::Bool(x) => sort_pairs(x, descending, bool::cmp),
+        Column::Long(x) => sort_pairs(x, descending, i64::cmp),
+        Column::Float(x) => sort_pairs(x, descending, |a, b| float_order(*a, *b)),
+        Column::Char(x) => sort_pairs(x, descending, char::cmp),
+        Column::Sym(x) => sort_pairs(x, descending, Sym::cmp),
     }
+}
+
+/// Whether two items match in type and, for nested general lists, length and item types at every
+/// depth.
+fn alike(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::List(xs), Value::List(ys)) => {
+            Rc::ptr_eq(xs, ys)
+                || (xs.len() == ys.len() && xs.iter().zip(ys.iter()).all(|(x, y)| alike(x, y)))
+        }
+        _ => a.type_code() == b.type_code(),
+    }
+}
+
+/// The positions that sort a general list, stable.
+fn list_permutation(items: &[Value], descending: bool) -> QResult<Vec<usize>> {
+    // q 4.1 sorts or refuses a mixed list inconsistently, so O refuses it outright
+    if let Some((first, rest)) = items.split_first() {
+        if rest.iter().any(|x| !alike(first, x)) {
+            return Err(QError::Nyi("sort of a mixed list".into()));
+        }
+    }
+    let mut idx: Vec<usize> = (0..items.len()).collect();
+    idx.sort_by(|&i, &j| order(descending, Value::cmp, &items[i], &items[j]));
+    Ok(idx)
 }
 
 fn sorted(v: &Value, descending: bool) -> QResult<Value> {
-    Ok(permute(v, &order(v, descending)?))
+    match v {
+        Value::Atom(_) => Err(QError::Rank),
+        Value::Vector(c) => Ok(Value::vector(sort_column(c, descending))),
+        Value::List(items) => {
+            let idx = list_permutation(items, descending)?;
+            Ok(Value::List(Rc::new(
+                idx.iter().map(|&i| items[i].clone()).collect(),
+            )))
+        }
+    }
 }
 
 fn asc(args: &[Value]) -> QResult<Value> {
@@ -98,8 +115,13 @@ fn idesc(args: &[Value]) -> QResult<Value> {
 }
 
 fn positions(v: &Value, descending: bool) -> QResult<Value> {
-    let at = order(v, descending)?;
-    // positions are below `MAX_ELEMS`, so the conversion cannot saturate
-    let at = at.into_iter().map(|i| i64::try_from(i).unwrap_or(i64::MAX));
-    Ok(Value::Vector(Rc::new(Column::Long(at.collect()))))
+    let at = match v {
+        Value::Atom(_) => return Err(QError::Rank),
+        Value::Vector(c) => column_positions(c, descending),
+        Value::List(items) => list_permutation(items, descending)?
+            .into_iter()
+            .map(index_as_long)
+            .collect(),
+    };
+    Ok(Value::vector(Column::Long(at)))
 }

@@ -5,7 +5,7 @@ use crate::language::{
     lexer::Token,
 };
 use crate::types::atom::Atom;
-use crate::types::column::Column;
+use crate::types::column::{checked_len, index_as_long, Column};
 use crate::types::sym::Sym;
 use crate::types::value::Value;
 use std::rc::Rc;
@@ -89,20 +89,20 @@ fn verb_of(token: &Token) -> Option<Verb> {
 /// A dyadic keyword written between its operands (`x in y`); anywhere else it is a plain name.
 fn infix_keyword(token: &Token) -> Option<&str> {
     match token {
-        Token::Symbol(name)
-            if matches!(
-                name.as_str(),
-                "in" | "except" | "inter" | "union" | "within" | "div" | "mod"
-            ) =>
-        {
+        Token::Symbol(name) if builtins::lookup(name).is_some_and(|def| def.arity == 2) => {
             Some(name)
         }
         _ => None,
     }
 }
 
+/// A literal holds no more items than any other vector.
+fn capped(len: usize) -> QResult<()> {
+    checked_len(index_as_long(len)).map(drop)
+}
+
 fn vector(column: Column) -> Expr {
-    Expr::Lit(Value::Vector(Rc::new(column)))
+    Expr::Lit(Value::vector(column))
 }
 
 /// Tokens that begin a noun (a literal, a name or a parenthesised expression).
@@ -260,28 +260,32 @@ impl Parser {
             operands.push(operand);
             // A verb joins two operands; a noun straight after a noun is application.
             // Both fold from the right, so `v 0 + 1` is `v (0 + 1)`.
-            let join = if let Some(verb) = verb_of(self.peek()) {
-                self.advance();
-                // `v[0]+:1`, `x+:1`
-                if self.check(&Token::Colon) {
-                    // only a name or an indexed name can be assigned to
-                    return Err(match operands.last() {
-                        Some(Expr::Symbol(_) | Expr::Apply { .. }) => {
-                            QError::Nyi("compound assignment".into())
-                        }
-                        _ => QError::parse("unexpected :"),
-                    });
-                }
-                Join::Verb(verb)
-            } else if let Some(name) = infix_keyword(self.peek()) {
-                let name = name.to_string();
-                self.advance();
-                Join::Keyword(name)
-            } else if starts_noun(self.peek()) {
-                Join::Apply
-            } else {
-                break;
-            };
+            let join =
+                if let Some(verb) = verb_of(self.peek()).filter(|_| !self.starts_bracket_verb()) {
+                    self.advance();
+                    // `v[0]+:1`, `x+:1`
+                    if self.check(&Token::Colon) {
+                        // only a name or an indexed name can be assigned to
+                        return Err(match operands.last() {
+                            Some(Expr::Symbol(_) | Expr::Apply { .. }) => {
+                                QError::Nyi("compound assignment".into())
+                            }
+                            _ => QError::parse("unexpected :"),
+                        });
+                    }
+                    Join::Verb(verb)
+                } else if let Some(name) = infix_keyword(self.peek()).filter(|_| {
+                    // a keyword followed by `[` is a bracket call, not an infix join
+                    !self.next_is_bracket()
+                }) {
+                    let name = name.to_string();
+                    self.advance();
+                    Join::Keyword(name)
+                } else if starts_noun(self.peek()) || self.starts_bracket_verb() {
+                    Join::Apply
+                } else {
+                    break;
+                };
             joins.push(join);
             // The AST is still a right-nested tree, which eval and drop recurse over.
             self.spend()?;
@@ -386,27 +390,45 @@ impl Parser {
         if matches!(self.peek(), Token::Integer(_) | Token::Float(_)) {
             return self.numeric_run();
         }
-        if self.tokens.get(self.current..self.current + 2) == Some(&[Token::At, Token::LeftBracket])
-        {
+        if matches!(self.peek(), Token::At) && self.next_is_bracket() {
             return self.at_brackets();
         }
         if self.match_tokens(&[Token::Dollar]) {
-            // `$` has no monadic form; `$[c;t;f]` is the conditional
-            return Err(if self.check(&Token::LeftBracket) {
-                QError::Nyi("$".into())
-            } else {
-                QError::Signal("$".into())
-            });
+            // Bare `$` (verb value) and `$[c;t;f]` (conditional) are not yet implemented;
+            // monadic `$x` has no meaning and signals `'$`, as in q.
+            return Err(
+                if matches!(
+                    self.peek(),
+                    Token::Eof
+                        | Token::LeftBracket
+                        | Token::RightParen
+                        | Token::RightBracket
+                        | Token::Semicolon
+                ) {
+                    QError::Nyi("$".into())
+                } else {
+                    QError::Signal("$".into())
+                },
+            );
         }
         match self.advance() {
             Token::Boolean(b) => Ok(Expr::Lit(Value::Atom(Atom::Boolean(*b)))),
             Token::Character(c) => Ok(Expr::Lit(Value::Atom(Atom::Character(*c)))),
             Token::Sym(s) => Ok(Expr::Lit(Value::Atom(Atom::Symbol(Sym::intern(s))))),
-            Token::SymList(names) => Ok(vector(Column::Sym(
-                names.iter().map(|s| Sym::intern(s)).collect(),
-            ))),
-            Token::Str(s) => Ok(vector(Column::Char(s.chars().collect()))),
-            Token::BoolList(bits) => Ok(vector(Column::Bool(bits.clone()))),
+            Token::SymList(names) => {
+                capped(names.len())?;
+                Ok(vector(Column::Sym(
+                    names.iter().map(|s| Sym::intern(s)).collect(),
+                )))
+            }
+            Token::Str(s) => {
+                capped(s.chars().count())?;
+                Ok(vector(Column::Char(s.chars().collect())))
+            }
+            Token::BoolList(bits) => {
+                capped(bits.len())?;
+                Ok(vector(Column::Bool(bits.clone())))
+            }
             Token::Symbol(s) => Ok(Expr::Symbol(s.clone())),
             Token::LeftParen => self.paren(),
             token => {
@@ -421,16 +443,13 @@ impl Parser {
     fn at_brackets(&mut self) -> QResult<Expr> {
         self.current += 2;
         self.spend()?;
-        let mut args = self.bracket_args()?;
-        if args.len() != 2 {
+        let Ok([left, right]) = <[Expr; 2]>::try_from(self.bracket_args()?) else {
             return Err(QError::Nyi("@".into()));
-        }
-        let right = Box::new(args.pop().expect("two arguments"));
-        let left = Box::new(args.pop().expect("two arguments"));
+        };
         Ok(Expr::BinaryOp {
-            left,
+            left: Box::new(left),
             operator: Verb::At,
-            right,
+            right: Box::new(right),
         })
     }
 
@@ -468,6 +487,7 @@ impl Parser {
             self.current += 1;
         }
         let run = &self.tokens[start..self.current];
+        capped(run.len())?;
         let to_float = |t: &Token| match t {
             Token::Integer(i64::MIN) => f64::NAN,
             Token::Integer(n) => *n as f64,
@@ -488,6 +508,16 @@ impl Parser {
                     .collect(),
             )),
         })
+    }
+
+    fn next_is_bracket(&self) -> bool {
+        matches!(self.tokens.get(self.current + 1), Some(Token::LeftBracket))
+    }
+
+    /// Whether the next tokens are `@[` or `$[`, which begin a bracket-form noun rather than
+    /// an infix verb join.
+    fn starts_bracket_verb(&self) -> bool {
+        matches!(self.peek(), Token::At | Token::Dollar) && self.next_is_bracket()
     }
 
     fn match_tokens(&mut self, types: &[Token]) -> bool {

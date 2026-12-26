@@ -2,29 +2,8 @@
 //! Every expected result is a row of the verification comment on issue #118 or was run in
 //! q 4.1 (one fresh process per expression); where O differs from q on purpose the test says so.
 
-use oxidedb::Interpreter;
-
-fn run(src: &str) -> String {
-    match Interpreter::new().eval_line(src) {
-        Ok(Some(v)) => v.to_string(),
-        Ok(None) => String::new(),
-        Err(e) => e.to_string(),
-    }
-}
-
-fn check(rows: &[(&str, &str)]) {
-    for (src, want) in rows {
-        assert_eq!(run(src), *want, "{src}");
-    }
-}
-
-/// Shape-exact comparison through `~`, for results (empty vectors) whose display is not what
-/// the test is about.
-fn matches(rows: &[&str]) {
-    for src in rows {
-        assert_eq!(run(src), "1b", "{src}");
-    }
-}
+mod common;
+use common::{check, matches, run};
 
 #[test]
 fn set_keywords_are_infix() {
@@ -103,6 +82,8 @@ fn within_mixes_numbers_and_orders_symbols_and_characters() {
         ("5 within 1 10f", "1b"),
         ("`b within `a`c", "1b"),
         (r#""b" within "ac""#, "1b"),
+        (r#""z" within "ac""#, "0b"),
+        (r#""abz" within "ac""#, "110b"),
         ("`a within `a`a", "1b"),
         // the typed null sorts lowest
         ("0N within 1 10", "0b"),
@@ -132,8 +113,11 @@ fn within_needs_two_bounds_and_matching_types() {
 
 #[test]
 fn within_deviates_from_q_for_a_character_against_numbers() {
-    // q 4.1 compares the character's code: `"a" within 1 10` is `0b`
-    check(&[(r#""a" within 1 10"#, "'type")]);
+    // q 4.1 compares the character's code: `"a" within 1 10` and `1 within "ac"` are `0b`
+    check(&[
+        (r#""a" within 1 10"#, "'type"),
+        (r#"1 within "ac""#, "'type"),
+    ]);
 }
 
 // Q for Mortals 3e, Ch 4 §4.8.1 "Integer division div and modulus mod".
@@ -248,12 +232,69 @@ fn mod_by_an_infinity_gives_the_divisor_or_a_null() {
 
 #[test]
 fn a_quotient_beyond_the_long_range_is_overflow() {
-    // q 4.1 returns a null (`1 div 1e-30` is `0N`, `1e30 div 7` and `1e30 mod 7` are `0n`);
+    // q 4.1 returns `0n` for a float dividend whose quotient is out of long range;
     // O reports 'overflow, like the arithmetic verbs.
     check(&[
-        ("1 div 1e-30", "'overflow"),
         ("1e30 div 7", "'overflow"),
         ("1e30 mod 7", "'overflow"),
+        ("1e300 mod 3", "'overflow"),
+        ("0w mod 2", "'overflow"),
+    ]);
+}
+
+#[test]
+fn div_and_mod_with_float_divisor_follow_q_4_1() {
+    // Long/bool dividend with float divisor rounds the divisor as `long$` before long floor div,
+    // and `x mod y` is `x - y * (x div y)` in IEEE float arithmetic when either side is a float.
+    check(&[
+        ("1 div 1e-30", "0N"),
+        ("1 mod 1e-30", "0n"),
+        ("1 div 0.5", "1"),
+        ("1 div 0.1", "0N"),
+        ("0 div 0.4", "0N"),
+        ("5 div 0.6", "5"),
+        ("3 div -2.5", "-1"),
+        ("7 div -0w", "-1"),
+        ("-7 div 0w", "-1"),
+        ("7 div 0w", "0"),
+        ("1 div 1.5", "0"),
+        ("1 div 2.5", "0"),
+        ("3 div 2.5", "1"),
+        ("1f div 0.1", "10f"),
+        ("2f div 0w", "0f"),
+        ("2 mod 0.5", "1f"),
+        ("1 mod 0.5", "0.5"),
+        ("1 mod 0.25", "0n"),
+        ("1 mod 0.1", "0n"),
+        ("3 mod 0.1", "0n"),
+        ("1 mod 0.2", "0n"),
+        ("10 mod 2.5", "2.5"),
+        ("7 mod 3.5", "3.5"),
+        ("3 mod 0.75", "0.75"),
+        ("1 2 3 mod 0.5", "0.5 1 1.5"),
+        ("101b mod 0.5", "0.5 0 0.5"),
+        ("1f mod 0.1", "0f"),
+        ("3f mod 0.1", "0f"),
+        ("1e15 mod 0.1", "0f"),
+        ("-2f mod 0w", "0n"),
+        ("2f mod 0w", "0n"),
+        ("2 mod 0w", "0n"),
+        ("-2 mod 0w", "0w"),
+        ("7 mod -2.5", "-0.5"),
+        ("4 mod 2f", "0f"),
+        ("1 mod 1f", "0f"),
+        ("0.3 mod 0.1", "0.1"),
+        ("0.7 mod 0.1", "0.1"),
+        ("0.6 mod 0.2", "0.2"),
+        ("5.5 mod 2", "1.5"),
+        ("-1f mod 0.3", "0.2"),
+        ("1f mod 0.3", "0.1"),
+        ("2f mod 0.5", "0f"),
+        ("3.5 mod 0", "0n"),
+        ("0n mod 2", "0n"),
+        ("2 mod 0n", "0n"),
+        // q 4.1 gives `1i`; O has no int type
+        ("1b div 0.5", "1"),
     ]);
 }
 
@@ -284,5 +325,23 @@ fn an_infix_use_reads_back_through_an_assignment() {
         ("z:7 div 2;z", "3"),
         ("z:1 2 3 in 1 2", ""),
         ("z:1 2 3 in 1 2;z", "110b"),
+    ]);
+}
+
+#[test]
+fn keyword_followed_by_bracket_is_a_bracket_call_not_infix() {
+    check(&[
+        ("count in[1 2;2 3]", "2"),
+        ("count in [1 2;2 3]", "2"),
+        ("sum div[4 6;2]", "5"),
+        ("neg mod[7;3]", "-1"),
+        ("count union[1 2;2 3]", "3"),
+        ("count within[2;1 5]", "1"),
+        ("1 2 in[1 2;2 3]", "1 2"),
+        ("2 mod[7;3]", "'type"),
+        // unchanged forms
+        ("1 in 1 2", "1b"),
+        ("in[1 2;2 3]", "01b"),
+        ("1 2 3 in 2 3 except 3", "010b"),
     ]);
 }

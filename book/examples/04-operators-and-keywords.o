@@ -85,6 +85,15 @@ not 0 1 2
 not "*"
 
 // Expected output: 0b
+not " "
+
+// Expected output: 1b
+not "\000"
+
+// Expected output: 010b
+not "a\000b"
+
+// Expected output: 0b
 null 42
 
 // Expected output: 010b
@@ -237,6 +246,12 @@ avg 0#0
 
 // Expected output: 4 6
 sum (1 2;3 4)
+
+// Expected output: 1 0N
+min (1 0N;5 6)
+
+// Expected output: 5 6
+max (1 0N;5 6)
 
 // Expected output: 9.223372e+18
 avg 9223372036854775806 9223372036854775806

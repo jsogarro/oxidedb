@@ -30,6 +30,9 @@ fn float(x: f64) -> Value {
 fn sym(s: &str) -> Value {
     Value::Atom(Atom::Symbol(Sym::intern(s)))
 }
+fn bv(xs: &[bool]) -> Value {
+    Value::Vector(Rc::new(Column::Bool(xs.to_vec())))
+}
 fn lv(xs: &[i64]) -> Value {
     Value::Vector(Rc::new(Column::Long(xs.to_vec())))
 }
@@ -124,6 +127,33 @@ fn fill_empty_result_takes_the_promoted_type() {
     assert_eq!(ok("0^0#0"), lv(&[]));
 }
 
+/// Verified in q 4.1: a symbol never meets another type, even against an empty vector; a
+/// character with an empty boolean, long or float vector (either way) gives `""`; and a float or
+/// long fill over an empty boolean vector gives `float$()` or `long$()`.
+#[test]
+fn fill_empty_right_operand_still_checks_the_types() {
+    for src in ["1^0#`a", "`a^0#0", "`a^0#0f", "`a^0#\"a\"", "\"a\"^0#`a"] {
+        assert_eq!(err(src), QError::Type, "{src}");
+    }
+    for src in [
+        "\"a\"^0#0",
+        "\"a\"^0#0b",
+        "\"a\"^0#0f",
+        "1^0#\"a\"",
+        "1.5^0#\"a\"",
+        "1b^0#\"a\"",
+        "\"a\"^0#\"a\"",
+    ] {
+        assert_eq!(ok(src), cv(""), "{src}");
+    }
+    assert_eq!(ok("1.5^0#0b"), fv(&[]));
+    assert_eq!(ok("1^0#0b"), lv(&[]));
+    assert_eq!(
+        ok("`a^0#`b"),
+        Value::Vector(Rc::new(Column::Sym(Vec::new())))
+    );
+}
+
 #[test]
 fn fill_booleans_have_no_null() {
     assert_eq!(ok("1b^0b"), Value::Atom(Atom::Boolean(false)));
@@ -131,7 +161,18 @@ fn fill_booleans_have_no_null() {
 
 #[test]
 fn fill_vector_left_with_atom_right_is_nyi_as_in_q() {
-    assert_eq!(err("1 2^3"), QError::Nyi("^".into()));
+    for src in [
+        "1 2^3",
+        "1 2^0N",
+        "(0#0)^3",
+        "(1;2f)^0N",
+        "(1;2f)^3",
+        "()^3",
+        "((1;2f);(3;4f))^0N 5",
+    ] {
+        assert_eq!(err(src), QError::Nyi("^".into()), "{src}");
+    }
+    assert_eq!(ok("3^1 0N"), lv(&[1, 3]));
 }
 
 #[test]
@@ -209,7 +250,10 @@ fn drop_counts_unicode_scalars() {
 fn remove_item_at_an_index() {
     assert_eq!(ok("(til 5)_2"), lv(&[0, 1, 3, 4]));
     assert_eq!(ok("1 2 3_0"), lv(&[2, 3]));
+    assert_eq!(ok("1 2 3 _ 1"), lv(&[1, 3]));
     assert_eq!(ok("\"abc\"_1"), cv("ac"));
+    assert_eq!(ok("100b _ 1"), bv(&[true, false]));
+    assert_eq!(ok("`a`b`c _ 1"), sv(&["a", "c"]));
     assert_eq!(ok("(1;2)_0"), lv(&[2]));
 }
 

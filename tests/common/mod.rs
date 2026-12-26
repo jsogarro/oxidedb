@@ -1,72 +1,80 @@
-//! A counting allocator and a runner that reports the peak heap a line held above its setup.
+//! Line runner and table checks shared by the integration tests. Each test crate uses a subset.
+#![allow(dead_code)]
 
-use oxidedb::{Interpreter, QError};
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use std::sync::Mutex;
+use oxidedb::{Interpreter, QError, Value};
 
-/// Counts live bytes and the high-water mark of them.
-struct Counting;
-
-static LIVE: AtomicUsize = AtomicUsize::new(0);
-static PEAK: AtomicUsize = AtomicUsize::new(0);
-
-// SAFETY: every call is forwarded unchanged to `System`; the counters only observe sizes.
-unsafe impl GlobalAlloc for Counting {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let p = System.alloc(layout);
-        if !p.is_null() {
-            PEAK.fetch_max(
-                LIVE.fetch_add(layout.size(), Relaxed) + layout.size(),
-                Relaxed,
-            );
-        }
-        p
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        LIVE.fetch_sub(layout.size(), Relaxed);
-        System.dealloc(ptr, layout);
-    }
-
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-        let p = System.realloc(ptr, layout, new_size);
-        if !p.is_null() {
-            LIVE.fetch_sub(layout.size(), Relaxed);
-            PEAK.fetch_max(LIVE.fetch_add(new_size, Relaxed) + new_size, Relaxed);
-        }
-        p
+/// The display of `src`'s result, empty for no value, or the error text.
+pub fn run(src: &str) -> String {
+    match Interpreter::new().eval_line(src) {
+        Ok(Some(v)) => v.to_string(),
+        Ok(None) => String::new(),
+        Err(e) => e.to_string(),
     }
 }
 
-#[global_allocator]
-static ALLOC: Counting = Counting;
+pub fn check(rows: &[(&str, &str)]) {
+    for (src, want) in rows {
+        assert_eq!(run(src), *want, "{src}");
+    }
+}
 
-/// One test at a time: the counters are process-wide.
-static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+/// Shape-exact comparison through `~`, for results (empty vectors, mixed lists) whose display
+/// is not what the test is about.
+pub fn matches(rows: &[&str]) {
+    for src in rows {
+        assert_eq!(run(src), "1b", "{src}");
+    }
+}
 
-/// Runs `setup` then `last` on a 64 MB thread; the last line's result (displayed only when
-/// small) and the bytes the last line held at its high point beyond what setup left live.
-pub fn run(setup: &[&str], last: &str) -> (Result<String, QError>, usize) {
-    let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
-    let setup: Vec<String> = setup.iter().map(|s| s.to_string()).collect();
-    let last = last.to_string();
-    std::thread::Builder::new()
-        .stack_size(64 * 1024 * 1024)
-        .spawn(move || {
-            let mut i = Interpreter::new();
-            for l in &setup {
-                i.eval_line(l).unwrap();
-            }
-            let base = LIVE.load(Relaxed);
-            PEAK.store(base, Relaxed);
-            let result = i.eval_line(&last).map(|v| match v {
-                Some(v) if v.logical_size() < 100 => v.to_string(),
-                _ => String::new(),
-            });
-            (result, PEAK.load(Relaxed).saturating_sub(base))
-        })
-        .unwrap()
-        .join()
-        .expect("thread panicked")
+/// Whether `src` evaluates to an empty general list `()`.
+pub fn is_empty_list(src: &str) -> bool {
+    matches!(
+        Interpreter::new().eval_line(src),
+        Ok(Some(Value::List(items))) if items.is_empty()
+    )
+}
+
+/// Evaluate lines in one session; the last result.
+pub fn session(lines: &[&str]) -> Result<Value, QError> {
+    let mut i = Interpreter::new();
+    let mut last = None;
+    for l in lines {
+        last = i.eval_line(l)?;
+    }
+    Ok(last.expect("a value"))
+}
+
+pub fn show(lines: &[&str]) -> String {
+    session(lines)
+        .unwrap_or_else(|e| panic!("{lines:?}: {e}"))
+        .to_string()
+}
+
+pub fn err(lines: &[&str]) -> QError {
+    session(lines).expect_err(&format!("{lines:?}"))
+}
+
+/// A temporary `.o` script removed on drop so a failed assertion leaves nothing behind.
+pub struct TempScript(pub std::path::PathBuf);
+
+impl TempScript {
+    pub fn new(name: &str, bytes: impl AsRef<[u8]>) -> Self {
+        let path = std::env::temp_dir().join(format!("oxidedb_{name}_{}.o", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        Self(path)
+    }
+
+    pub fn run(name: &str, bytes: impl AsRef<[u8]>) -> std::process::Output {
+        let script = Self::new(name, bytes);
+        std::process::Command::new(env!("CARGO_BIN_EXE_oxidedb"))
+            .arg(&script.0)
+            .output()
+            .unwrap()
+    }
+}
+
+impl Drop for TempScript {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }

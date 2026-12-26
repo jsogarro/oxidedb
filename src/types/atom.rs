@@ -51,10 +51,6 @@ pub(crate) fn float_key(x: f64) -> u64 {
     canonical.to_bits()
 }
 
-pub(crate) fn hash_float<H: Hasher>(x: f64, state: &mut H) {
-    float_key(x).hash(state);
-}
-
 /// Nulls compare equal (`0n` equals `0n`), unlike derived IEEE equality.
 impl PartialEq for Atom {
     fn eq(&self, other: &Atom) -> bool {
@@ -94,8 +90,7 @@ impl Ord for Atom {
             (Atom::Integer(a), Atom::Integer(b)) => a.cmp(b),
             (Atom::Float(a), Atom::Float(b)) => float_order(*a, *b),
             (Atom::Character(a), Atom::Character(b)) => a.cmp(b),
-            (Atom::Symbol(a), Atom::Symbol(b)) if a == b => Ordering::Equal,
-            (Atom::Symbol(a), Atom::Symbol(b)) => a.as_str().cmp(b.as_str()),
+            (Atom::Symbol(a), Atom::Symbol(b)) => a.cmp(b),
             (Atom::Date(a), Atom::Date(b)) => a.cmp(b),
             (Atom::Time(a), Atom::Time(b)) => a.cmp(b),
             (Atom::Timestamp(a), Atom::Timestamp(b)) => a.cmp(b),
@@ -126,7 +121,7 @@ impl Hash for Atom {
         match self {
             Atom::Boolean(a) => a.hash(state),
             Atom::Integer(a) => a.hash(state),
-            Atom::Float(a) => hash_float(*a, state),
+            Atom::Float(a) => float_key(*a).hash(state),
             Atom::Character(a) => a.hash(state),
             Atom::Date(a) => a.hash(state),
             Atom::Time(a) => a.hash(state),

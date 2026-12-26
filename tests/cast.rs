@@ -2,21 +2,14 @@
 //! Every expected value is a row of the issue or of its verification comment, or was run in
 //! q 4.1; where O differs from q on purpose the test says so.
 
-use oxidedb::Interpreter;
+use oxidedb::types::atom::Atom;
+use oxidedb::types::column::MAX_ELEMS;
+use oxidedb::types::sym::Sym;
+use oxidedb::types::value::Value;
+use oxidedb::{Interpreter, QError};
 
-fn run(src: &str) -> String {
-    match Interpreter::new().eval_line(src) {
-        Ok(Some(v)) => v.to_string(),
-        Ok(None) => String::new(),
-        Err(e) => e.to_string(),
-    }
-}
-
-fn check(rows: &[(&str, &str)]) {
-    for (src, want) in rows {
-        assert_eq!(run(src), *want, "{src}");
-    }
-}
+mod common;
+use common::{check, run};
 
 #[test]
 fn string_of_atoms() {
@@ -70,6 +63,21 @@ fn string_of_a_big_vector_hits_the_list_cap() {
 }
 
 #[test]
+fn string_of_a_symbol_atom_obeys_max_elems() {
+    let mut i = Interpreter::new();
+    let over = Value::Atom(Atom::Symbol(Sym::intern(&"x".repeat(MAX_ELEMS + 1))));
+    i.set("over", over);
+    assert_eq!(i.eval_line("count string over"), Err(QError::Domain));
+
+    let at_cap = Value::Atom(Atom::Symbol(Sym::intern(&"x".repeat(MAX_ELEMS))));
+    i.set("at_cap", at_cap);
+    assert_eq!(
+        i.eval_line("count string at_cap"),
+        Ok(Some(Value::Atom(Atom::Integer(MAX_ELEMS as i64))))
+    );
+}
+
+#[test]
 fn symbol_from_string() {
     check(&[
         ("`$\"a\"", "`a"),
@@ -77,11 +85,19 @@ fn symbol_from_string() {
         ("`$\"\"", "`"),
         ("`$()", "`symbol$()"),
         ("`$(\"a\";(\"b\";\"c\"))", "`a`bc"),
+        ("`$(\"ab\";(\"cd\";\"ef\"))", "`ab\n`cd`ef"),
+        ("(`$(\"ab\";(\"cd\";\"ef\")))~(`ab;`cd`ef)", "1b"),
+        ("`$((\"ab\";\"cd\");(\"ef\";\"gh\"))", "ab cd\nef gh"),
+        (
+            "(`$((\"ab\";\"cd\");(\"ef\";\"gh\")))~(`ab`cd;`ef`gh)",
+            "1b",
+        ),
         ("`$1", "'type"),
         ("`$1 2", "'type"),
         ("`$`a", "'type"),
         ("`$(1;2)", "'type"),
         ("`$(\"a\";1)", "'type"),
+        ("`$(\"ab\";(\"cd\";1))", "'type"),
     ]);
 }
 
@@ -91,8 +107,11 @@ fn casts_widen_and_narrow() {
         ("`float$1 2", "1 2f"),
         ("`float$1.5", "1.5"),
         ("`float$1b", "1f"),
+        ("`float$101b", "1 0 1f"),
         ("`long$1.5 2.5", "2 3"),
         ("`long$1b", "1"),
+        ("`long$101b", "1 0 1"),
+        ("`long$5", "5"),
         ("`long$1 2", "1 2"),
         ("`boolean$0 1 2", "011b"),
         ("`boolean$1b", "1b"),
@@ -128,11 +147,18 @@ fn casts_keep_nulls_and_infinities() {
 }
 
 #[test]
+fn long_cast_saturates_out_of_range_floats() {
+    check(&[("`long$1e30", "0W"), ("`long$-1e30", "-0W")]);
+}
+
+#[test]
 fn casts_of_nothing_keep_the_target_type() {
     check(&[
         ("`long$()", "`long$()"),
         ("`float$()", "`float$()"),
         ("`boolean$()", "`boolean$()"),
+        ("`long$0#0b", "`long$()"),
+        ("`float$0#0b", "`float$()"),
     ]);
 }
 
@@ -140,6 +166,11 @@ fn casts_of_nothing_keep_the_target_type() {
 fn dollar_needs_a_cast_target_on_the_left() {
     check(&[
         ("$1", "'$"),
+        ("$\"a\"", "'$"),
+        ("$", "'nyi: $"),
+        ("($)", "'nyi: $"),
+        ("$;1", "'nyi: $"),
+        ("count[$]", "'nyi: $"),
         ("1$2", "'type"),
         ("1.5$2", "'type"),
         ("(1;2)$3", "'type"),

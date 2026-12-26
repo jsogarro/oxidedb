@@ -43,12 +43,8 @@ impl fmt::Debug for BuiltinDef {
 }
 
 impl BuiltinDef {
-    pub fn name(&self) -> &'static str {
-        self.name
-    }
-
-    pub fn arity(&self) -> usize {
-        self.arity
+    const fn new(name: &'static str, arity: usize, call: fn(&[Value]) -> QResult<Value>) -> Self {
+        Self { name, arity, call }
     }
 
     /// `'rank` when `args` does not match the arity.
@@ -60,8 +56,12 @@ impl BuiltinDef {
     }
 }
 
+pub fn all() -> impl Iterator<Item = Builtin> {
+    FAMILIES.into_iter().flatten()
+}
+
 pub fn lookup(name: &str) -> Option<Builtin> {
-    FAMILIES.into_iter().flatten().find(|def| def.name == name)
+    all().find(|def| def.name == name)
 }
 
 /// Call the builtin `name`; an unknown name is `'name (Undefined variable)`.

@@ -2,15 +2,14 @@
 //! arithmetic verbs. Numbers order as in `compare` (null lowest); the result type is
 //! the wider operand type, and bool with bool stays bool. Symbols are `'type`.
 
-use super::compare::{at, count, kind, order, Item, Kind};
-use super::{atomic, long_to_float, Flat};
+use super::atomic;
+use super::flat::{at, collect_to, compare_items, kind, result_len, Flat, Item, Kind};
 use crate::error::{QError, QResult};
 use crate::language::ast::Verb;
 use crate::types::atom::Atom;
 use crate::types::column::Column;
 use crate::types::value::Value;
 use std::cmp::Ordering;
-use std::rc::Rc;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Out {
@@ -38,7 +37,7 @@ fn result_type(a: Out, b: Out) -> Out {
 }
 
 pub fn dyad(verb: Verb, left: &Value, right: &Value) -> QResult<Value> {
-    atomic(verb, left, right, flat)
+    atomic(left, right, |l, r| flat(verb, l, r))
 }
 
 fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
@@ -51,32 +50,14 @@ fn flat(verb: Verb, left: Flat, right: Flat) -> QResult<Value> {
     let pick = |i| -> QResult<Item> {
         let (a, b) = (at(&left, i)?, at(&right, i)?);
         let first_wins = match verb {
-            Verb::Or => order(a, b) != Ordering::Less,
-            _ => order(a, b) != Ordering::Greater,
+            Verb::Or => compare_items(a, b) != Ordering::Less,
+            _ => compare_items(a, b) != Ordering::Greater,
         };
         Ok(if first_wins { a } else { b })
     };
-    match count(&left, &right)? {
+    match result_len(&left, &right)? {
         None => Ok(Value::Atom(atom(ty, pick(0)?))),
-        Some(n) => {
-            let items = (0..n).map(pick).collect::<QResult<Vec<_>>>()?;
-            Ok(Value::Vector(Rc::new(column(ty, &items))))
-        }
-    }
-}
-
-fn long(it: Item) -> i64 {
-    match it {
-        Item::Long(n) => n,
-        _ => unreachable!("a long result holds only long items"),
-    }
-}
-
-fn float(it: Item) -> f64 {
-    match it {
-        Item::Long(n) => long_to_float(n),
-        Item::Float(x) => x,
-        _ => unreachable!("a float result holds only numbers"),
+        Some(n) => Ok(Value::vector(column(ty, n, pick)?)),
     }
 }
 
@@ -89,18 +70,18 @@ fn character(it: Item) -> char {
 
 fn atom(ty: Out, it: Item) -> Atom {
     match ty {
-        Out::Bool => Atom::Boolean(long(it) != 0),
-        Out::Long => Atom::Integer(long(it)),
-        Out::Float => Atom::Float(float(it)),
+        Out::Bool => Atom::Boolean(it.as_long() != 0),
+        Out::Long => Atom::Integer(it.as_long()),
+        Out::Float => Atom::Float(it.as_float()),
         Out::Char => Atom::Character(character(it)),
     }
 }
 
-fn column(ty: Out, items: &[Item]) -> Column {
-    match ty {
-        Out::Bool => Column::Bool(items.iter().map(|&i| long(i) != 0).collect()),
-        Out::Long => Column::Long(items.iter().map(|&i| long(i)).collect()),
-        Out::Float => Column::Float(items.iter().map(|&i| float(i)).collect()),
-        Out::Char => Column::Char(items.iter().map(|&i| character(i)).collect()),
-    }
+fn column(ty: Out, n: usize, pick: impl Fn(usize) -> QResult<Item>) -> QResult<Column> {
+    Ok(match ty {
+        Out::Bool => Column::Bool(collect_to(n, |i| Ok(pick(i)?.as_long() != 0))?),
+        Out::Long => Column::Long(collect_to(n, |i| Ok(pick(i)?.as_long()))?),
+        Out::Float => Column::Float(collect_to(n, |i| Ok(pick(i)?.as_float()))?),
+        Out::Char => Column::Char(collect_to(n, |i| Ok(character(pick(i)?)))?),
+    })
 }

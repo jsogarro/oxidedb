@@ -71,6 +71,19 @@ pub enum Value {
 }
 
 impl Value {
+    pub fn vector(column: Column) -> Value {
+        Value::Vector(Rc::new(column))
+    }
+
+    /// Number of items in this value (1 for an atom, length for a vector or list).
+    pub fn item_count(&self) -> usize {
+        match self {
+            Value::Atom(_) => 1,
+            Value::Vector(c) => c.len(),
+            Value::List(l) => l.len(),
+        }
+    }
+
     /// q type code: negative for atoms, positive for vectors, 0 for a general list.
     pub fn type_code(&self) -> i8 {
         match self {
@@ -139,9 +152,7 @@ impl Value {
             return Err(QError::Limit(format!("nesting deeper than {max_depth}")));
         }
         if self.logical_size() > max_items as u64 {
-            return Err(QError::Limit(format!(
-                "value larger than {max_items} items"
-            )));
+            return Err(QError::too_many_items(max_items));
         }
         Ok(())
     }
@@ -151,12 +162,10 @@ impl Value {
     /// `MAX_LOGICAL_ITEMS`, so the items are never allocated. A result that collapses to a
     /// vector has the (larger) element cap instead; `simple` says whether it will, and is only
     /// asked when `n` is large.
-    pub fn check_len_before_build(n: usize, simple: impl FnOnce() -> bool) -> QResult<()> {
+    pub(crate) fn check_len_before_build(n: usize, simple: impl FnOnce() -> bool) -> QResult<()> {
         // the list itself counts 1, and every item at least 1
         if n >= MAX_LOGICAL_ITEMS && !simple() {
-            return Err(QError::Limit(format!(
-                "value larger than {MAX_LOGICAL_ITEMS} items"
-            )));
+            return Err(QError::too_many_items(MAX_LOGICAL_ITEMS));
         }
         Ok(())
     }
@@ -164,7 +173,7 @@ impl Value {
     /// Whether the items of `parts` (an atom is one item; a vector or list contributes its
     /// items) are all atoms of one type, which is when [`from_items`](Value::from_items) gives
     /// a vector. Nothing is allocated.
-    pub fn items_are_simple<'a>(parts: impl IntoIterator<Item = &'a Value>) -> bool {
+    pub(crate) fn items_are_simple<'a>(parts: impl IntoIterator<Item = &'a Value>) -> bool {
         let mut kind = None;
         let mut same = |t: i8| *kind.get_or_insert(t) == t;
         parts.into_iter().all(|p| match p {
@@ -195,7 +204,7 @@ impl Value {
             })
             .collect();
         match atoms.as_deref().and_then(Column::from_atoms) {
-            Some(col) => Value::Vector(Rc::new(col)),
+            Some(col) => Value::vector(col),
             None => Value::List(Rc::new(items)),
         }
     }

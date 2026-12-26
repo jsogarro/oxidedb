@@ -7,24 +7,8 @@ use oxidedb::{Interpreter, QError};
 use proptest::prelude::*;
 use std::rc::Rc;
 
-fn session(lines: &[&str]) -> Result<Value, QError> {
-    let mut i = Interpreter::new();
-    let mut last = None;
-    for l in lines {
-        last = i.eval_line(l)?;
-    }
-    Ok(last.expect("a value"))
-}
-
-fn show(lines: &[&str]) -> String {
-    session(lines)
-        .unwrap_or_else(|e| panic!("{lines:?}: {e}"))
-        .to_string()
-}
-
-fn err(lines: &[&str]) -> QError {
-    session(lines).expect_err(&format!("{lines:?}"))
-}
+mod common;
+use common::{err, session, show};
 
 fn vec_of(c: Column) -> Value {
     Value::Vector(Rc::new(c))
@@ -445,7 +429,8 @@ proptest! {
         prop_assert_eq!(it.eval_line(&format!("v[{i}]:{x}")).unwrap(), None);
         let mut want = v.clone();
         want[i] = x;
-        prop_assert_eq!(it.get("v"), Some(&longs(&want)));
+        let expected = longs(&want);
+        prop_assert_eq!(it.get("v"), Some(&expected));
         prop_assert_eq!(it.eval_line(&format!("v[{i}]")).unwrap(), Some(long(x)));
     }
 
@@ -471,7 +456,8 @@ proptest! {
             for (&k, &g) in idx.iter().zip(&given) { want[k] = g; }
         }
         it.eval_line("v[i]:x").unwrap();
-        prop_assert_eq!(it.get("v"), Some(&longs(&want)));
+        let expected = longs(&want);
+        prop_assert_eq!(it.get("v"), Some(&expected));
     }
 
     // an alias never sees the change, whatever the index and value
@@ -486,7 +472,8 @@ proptest! {
         it.eval_line("w:v").unwrap();
         let k = pick % v.len();
         it.eval_line(&format!("v[{k}]:{x}")).unwrap();
-        prop_assert_eq!(it.get("w"), Some(&longs(&v)));
+        let expected = longs(&v);
+        prop_assert_eq!(it.get("w"), Some(&expected));
         it.eval_line(&format!("w[{k}]:{}", x + 1000)).unwrap();
         prop_assert_eq!(it.get("v").map(|a| a.to_string()), {
             let mut want = v.clone();
@@ -506,7 +493,8 @@ proptest! {
         let mut it = Interpreter::new();
         it.set("v", longs(&v));
         prop_assert_eq!(it.eval_line(&format!("v[{k}]:1")), Err(QError::Length));
-        prop_assert_eq!(it.get("v"), Some(&longs(&v)));
+        let expected = longs(&v);
+        prop_assert_eq!(it.get("v"), Some(&expected));
     }
 }
 
