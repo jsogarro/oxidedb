@@ -17,7 +17,10 @@ fn check_corpus_with(
 ) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
     let mut problems = Vec::new();
-    check_transcript(name, 0, &lines, run, TranscriptMode::Corpus, &mut problems);
+    let checked = check_transcript(name, 0, &lines, run, TranscriptMode::Corpus, &mut problems);
+    if checked == 0 && problems.is_empty() {
+        problems.push(format!("{name}: contains no checked `oxidedb>` prompts"));
+    }
     problems
 }
 
@@ -53,12 +56,16 @@ fn reports(problems: &[String], needle: &str) -> bool {
     problems.iter().any(|p| p.contains(needle))
 }
 
+fn read_corpus_file(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
+}
+
 #[test]
 fn corpus_files_match() {
     let mut problems = Vec::new();
     for path in corpus_files() {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
-        problems.extend(check_corpus(&name, &fs::read_to_string(&path).unwrap()));
+        problems.extend(check_corpus(&name, &read_corpus_file(&path)));
     }
     assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
 }
@@ -338,4 +345,86 @@ fn book_mode_treats_leading_deviation_as_stray_text() {
     assert_eq!(p.len(), 1, "{p:?}");
     assert!(reports(&p, "book_lead_dev.txt:1: "), "{p:?}");
     assert!(!reports(&p, "book_lead_dev.txt:2: "), "{p:?}");
+}
+
+#[test]
+fn corpus_empty_file_fails() {
+    let p = check_corpus_with("empty.txt", "", |_| panic!("should not run"));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "empty.txt: "), "{p:?}");
+}
+
+#[test]
+fn corpus_deviation_only_file_fails() {
+    let p = check_corpus_with("dev_only.txt", "/ deviation: only metadata\n", |_| {
+        panic!("should not run")
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "dev_only.txt: "), "{p:?}");
+}
+
+#[test]
+fn corpus_unreadable_file_panic_names_path() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let err = std::panic::catch_unwind(|| read_corpus_file(dir)).unwrap_err();
+    let msg = err
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| err.downcast_ref::<&str>().copied())
+        .unwrap_or("");
+    assert!(
+        msg.contains(&dir.display().to_string()),
+        "panic did not name path: {msg:?}"
+    );
+}
+
+#[test]
+fn corpus_bare_error_requires_leading_quote() {
+    let p = check_corpus_with("no_quote.txt", "oxidedb> a\n2\n", |_| {
+        Some("2: x".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "no_quote.txt:2: "), "{p:?}");
+    assert!(!reports(&p, "no_quote.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn book_mode_trims_trailing_blank_lines_of_expected() {
+    let p = check_book_with("book_blank.txt", "oxidedb> 1+1\n2\n\n", |_| {
+        Some("2".to_string())
+    });
+    assert_eq!(p, Vec::<String>::new());
+}
+
+#[test]
+fn corpus_empty_string_actual_is_one_empty_line() {
+    let p = check_corpus_with(
+        "empty_actual.txt",
+        "oxidedb> a\n\n",
+        |_| Some(String::new()),
+    );
+    assert_eq!(p, Vec::<String>::new());
+}
+
+#[test]
+fn corpus_midline_prompt_after_output_gets_dedicated_message() {
+    let p = check_corpus_with("mid_prompt.txt", "oxidedb> a\n1\nx oxidedb> b\n", |_| {
+        Some("1".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "mid_prompt.txt:3: "), "{p:?}");
+    assert!(reports(&p, "not at the start of the line"), "{p:?}");
+    assert!(!reports(&p, "mid_prompt.txt:2: "), "{p:?}");
+}
+
+#[test]
+fn corpus_input_reaches_runner_trimmed() {
+    let mut calls = 0;
+    let p = check_corpus_with("trimmed.txt", "oxidedb> 1+1 \n2\n", |line| {
+        calls += 1;
+        assert_eq!(line, "1+1");
+        Some("2".to_string())
+    });
+    assert_eq!(calls, 1);
+    assert_eq!(p, Vec::<String>::new());
 }
