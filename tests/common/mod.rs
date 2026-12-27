@@ -88,6 +88,14 @@ pub enum TranscriptMode {
     Corpus,
 }
 
+fn is_console_only_command(input: &str) -> bool {
+    input == "exit"
+        || input == "quit"
+        || input
+            .strip_prefix("\\\\")
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+}
+
 fn is_bare_error(s: &str) -> bool {
     let Some(name) = s.strip_prefix('\'') else {
         return false;
@@ -199,7 +207,7 @@ pub fn check_transcript(
     file: &str,
     first_line: usize,
     body: &[&str],
-    mut run: impl FnMut(&str) -> Option<String>,
+    mut run: impl FnMut(&str) -> Result<Option<String>, String>,
     mode: TranscriptMode,
     problems: &mut Vec<String>,
 ) -> usize {
@@ -228,6 +236,7 @@ pub fn check_transcript(
             continue;
         }
         if !line.starts_with(PROMPT) {
+            pending_deviation = None;
             if line.contains("oxidedb>") {
                 problems.push(format!(
                     "{file}:{n}: `oxidedb>` not at the start of the line followed by a space: {line}"
@@ -255,7 +264,7 @@ pub fn check_transcript(
             let ends_block = match mode {
                 TranscriptMode::Book => next.contains("oxidedb>"),
                 TranscriptMode::Corpus => {
-                    next.starts_with(PROMPT) || next.starts_with(DEVIATION_PREFIX)
+                    next.starts_with("oxidedb>") || next.starts_with(DEVIATION_PREFIX)
                 }
             };
             if ends_block {
@@ -264,11 +273,19 @@ pub fn check_transcript(
             expected.push((first_line + idx + 1, next));
             idx += 1;
         }
-        let actual = run(input);
+        if mode == TranscriptMode::Corpus && is_console_only_command(input) {
+            problems.push(format!("{file}:{n}: console-only command in a corpus row"));
+            continue;
+        }
+        let outcome = run(input);
         checked += 1;
+        let actual = match &outcome {
+            Ok(val) => val.as_deref(),
+            Err(err) => Some(err.as_str()),
+        };
         match mode {
             TranscriptMode::Book => {
-                check_book_block(file, n, input, &expected, actual.as_deref(), problems);
+                check_book_block(file, n, input, &expected, actual, problems);
             }
             TranscriptMode::Corpus => {
                 check_corpus_block(
@@ -276,8 +293,8 @@ pub fn check_transcript(
                     n,
                     input,
                     &expected,
-                    actual.as_deref(),
-                    allow_bare_error,
+                    actual,
+                    allow_bare_error && outcome.is_err(),
                     problems,
                 );
             }

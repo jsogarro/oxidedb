@@ -19,3 +19,8 @@ oxidedb> (();())
 oxidedb> (1 2;3 40)
 1 2 ¶
 3 40
+oxidedb> !3
+'nyi
+/ deviation: monadic ! is not implemented (q gives 0 1 2)
+oxidedb> !3
+'nyi: !

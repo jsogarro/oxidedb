@@ -150,7 +150,10 @@ fn check_chapter(name: &str, text: &str) -> Vec<String> {
                 name,
                 start,
                 body,
-                |line| run_line(&mut interp, line),
+                |line| match interp.eval_line(line) {
+                    Ok(atom) => Ok(atom.map(|a| format!("{}", a))),
+                    Err(e) => Err(e.to_string()),
+                },
                 common::TranscriptMode::Book,
                 &mut problems,
             );
@@ -251,7 +254,11 @@ fn book_readme_links_resolve() {
 
 use common::reports;
 
-fn check_book_with(name: &str, text: &str, run: impl FnMut(&str) -> Option<String>) -> Vec<String> {
+fn check_book_with(
+    name: &str,
+    text: &str,
+    run: impl FnMut(&str) -> Result<Option<String>, String>,
+) -> Vec<String> {
     let lines: Vec<&str> = text.lines().collect();
     let mut problems = Vec::new();
     common::check_transcript(
@@ -268,7 +275,7 @@ fn check_book_with(name: &str, text: &str, run: impl FnMut(&str) -> Option<Strin
 #[test]
 fn book_mode_treats_deviation_in_expected_as_plain_text() {
     let p = check_book_with("book_dev.txt", "oxidedb> 1+1\n2\n/ deviation: x\n", |_| {
-        Some("2".to_string())
+        Ok(Some("2".to_string()))
     });
     assert_eq!(p.len(), 1, "{p:?}");
     assert!(reports(&p, "book_dev.txt:1: "), "{p:?}");
@@ -279,7 +286,7 @@ fn book_mode_treats_leading_deviation_as_stray_text() {
     let p = check_book_with(
         "book_lead_dev.txt",
         "/ deviation: x\noxidedb> 1+1\n2\n",
-        |_| Some("2".to_string()),
+        |_| Ok(Some("2".to_string())),
     );
     assert_eq!(p.len(), 1, "{p:?}");
     assert!(reports(&p, "book_lead_dev.txt:1: "), "{p:?}");
@@ -288,7 +295,7 @@ fn book_mode_treats_leading_deviation_as_stray_text() {
 #[test]
 fn book_mode_trims_trailing_blank_lines_of_expected() {
     let p = check_book_with("book_blank.txt", "oxidedb> 1+1\n2\n\n", |_| {
-        Some("2".to_string())
+        Ok(Some("2".to_string()))
     });
     assert_eq!(p, Vec::<String>::new());
 }
@@ -296,7 +303,7 @@ fn book_mode_trims_trailing_blank_lines_of_expected() {
 #[test]
 fn book_mode_skips_blank_line_before_prompt() {
     let p = check_book_with("book_lead_blank.txt", "\noxidedb> 1+1\n2\n", |_| {
-        Some("2".to_string())
+        Ok(Some("2".to_string()))
     });
     assert_eq!(p, Vec::<String>::new());
 }
@@ -304,7 +311,7 @@ fn book_mode_skips_blank_line_before_prompt() {
 #[test]
 fn book_mode_midline_prompt_after_output_gets_dedicated_message() {
     let p = check_book_with("mid_prompt.txt", "oxidedb> a\n1\nx oxidedb> b\n", |_| {
-        Some("1".to_string())
+        Ok(Some("1".to_string()))
     });
     assert_eq!(p.len(), 1, "{p:?}");
     assert!(reports(&p, "mid_prompt.txt:3: "), "{p:?}");
@@ -314,7 +321,7 @@ fn book_mode_midline_prompt_after_output_gets_dedicated_message() {
 #[test]
 fn book_mode_rejects_bare_error_for_detailed_actual() {
     let p = check_book_with("book_bare.txt", "oxidedb> a\n'parse\n", |_| {
-        Some("'parse: unexpected end of input".to_string())
+        Err("'parse: unexpected end of input".to_string())
     });
     assert_eq!(p.len(), 1, "{p:?}");
     assert!(reports(&p, "book_bare.txt:1: "), "{p:?}");
