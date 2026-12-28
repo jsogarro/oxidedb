@@ -2,11 +2,12 @@
 //! evaluated with the real interpreter. The checkers take text so that they
 //! can be tested against in-memory fixtures (see the `checker_*` tests).
 
+mod common;
+
 use oxidedb::Interpreter;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const PROMPT: &str = "oxidedb> ";
 const MARKER: &str = "// Expected output: ";
 
 /// Evaluate one line the way the binary does: comment-only and blank lines
@@ -145,7 +146,17 @@ fn check_chapter(name: &str, text: &str) -> Vec<String> {
         let runs = !f.indented && f.ch == '`' && f.len == 3 && f.info.is_empty();
         let text_label = !f.indented && f.ch == '`' && f.len == 3 && f.info == "text";
         if runs {
-            checked += check_transcript(name, start, body, &mut interp, &mut problems);
+            checked += common::check_transcript(
+                name,
+                start,
+                body,
+                |line| match interp.eval_line(line) {
+                    Ok(atom) => Ok(atom.map(|a| format!("{}", a))),
+                    Err(e) => Err(e.to_string()),
+                },
+                common::TranscriptMode::Book,
+                &mut problems,
+            );
         } else if !text_label {
             for (k, l) in body.iter().enumerate() {
                 if l.contains("oxidedb>") {
@@ -163,56 +174,6 @@ fn check_chapter(name: &str, text: &str) -> Vec<String> {
         problems.push(format!("{}: contains no checked `oxidedb>` samples", name));
     }
     problems
-}
-
-/// Run one transcript block; returns the number of prompts checked.
-fn check_transcript(
-    file: &str,
-    first_line: usize, // 0-based index of the first body line
-    body: &[&str],
-    interp: &mut Interpreter,
-    problems: &mut Vec<String>,
-) -> usize {
-    let mut checked = 0;
-    let mut idx = 0;
-    while idx < body.len() {
-        let (n, line) = (first_line + idx + 1, body[idx]);
-        idx += 1;
-        if !line.starts_with(PROMPT) {
-            if line.contains("oxidedb>") {
-                problems.push(format!(
-                    "{}:{}: `oxidedb>` not at the start of the line followed by a space: {}",
-                    file, n, line
-                ));
-            } else if !line.trim().is_empty() {
-                problems.push(format!(
-                    "{}:{}: output with no prompt before it: {}",
-                    file, n, line
-                ));
-            }
-            continue;
-        }
-        let input = line[PROMPT.len()..].trim();
-        if input.is_empty() {
-            problems.push(format!("{}:{}: empty prompt in a checked block", file, n));
-            continue;
-        }
-        let mut expected = Vec::new();
-        while idx < body.len() && !body[idx].contains("oxidedb>") {
-            expected.push(body[idx]);
-            idx += 1;
-        }
-        let expected = expected.join("\n");
-        let actual = run_line(interp, input).unwrap_or_default();
-        checked += 1;
-        if actual != expected.trim_end() {
-            problems.push(format!(
-                "{}:{}: `{}`\n    expected: {}\n    actual:   {}",
-                file, n, input, expected, actual
-            ));
-        }
-    }
-    checked
 }
 
 fn book_files(dir: &str, ext: &str) -> Vec<PathBuf> {
@@ -291,8 +252,79 @@ fn book_readme_links_resolve() {
 
 // ---- tests of the checkers themselves, on in-memory fixtures ----
 
-fn reports(problems: &[String], needle: &str) -> bool {
-    problems.iter().any(|p| p.contains(needle))
+use common::reports;
+
+fn check_book_with(
+    name: &str,
+    text: &str,
+    run: impl FnMut(&str) -> Result<Option<String>, String>,
+) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut problems = Vec::new();
+    common::check_transcript(
+        name,
+        0,
+        &lines,
+        run,
+        common::TranscriptMode::Book,
+        &mut problems,
+    );
+    problems
+}
+
+#[test]
+fn book_mode_treats_deviation_in_expected_as_plain_text() {
+    let p = check_book_with("book_dev.txt", "oxidedb> 1+1\n2\n/ deviation: x\n", |_| {
+        Ok(Some("2".to_string()))
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "book_dev.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn book_mode_treats_leading_deviation_as_stray_text() {
+    let p = check_book_with(
+        "book_lead_dev.txt",
+        "/ deviation: x\noxidedb> 1+1\n2\n",
+        |_| Ok(Some("2".to_string())),
+    );
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "book_lead_dev.txt:1: "), "{p:?}");
+}
+
+#[test]
+fn book_mode_trims_trailing_blank_lines_of_expected() {
+    let p = check_book_with("book_blank.txt", "oxidedb> 1+1\n2\n\n", |_| {
+        Ok(Some("2".to_string()))
+    });
+    assert_eq!(p, Vec::<String>::new());
+}
+
+#[test]
+fn book_mode_skips_blank_line_before_prompt() {
+    let p = check_book_with("book_lead_blank.txt", "\noxidedb> 1+1\n2\n", |_| {
+        Ok(Some("2".to_string()))
+    });
+    assert_eq!(p, Vec::<String>::new());
+}
+
+#[test]
+fn book_mode_midline_prompt_after_output_gets_dedicated_message() {
+    let p = check_book_with("mid_prompt.txt", "oxidedb> a\n1\nx oxidedb> b\n", |_| {
+        Ok(Some("1".to_string()))
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "mid_prompt.txt:3: "), "{p:?}");
+    assert!(reports(&p, "not at the start of the line"), "{p:?}");
+}
+
+#[test]
+fn book_mode_rejects_bare_error_for_detailed_actual() {
+    let p = check_book_with("book_bare.txt", "oxidedb> a\n'parse\n", |_| {
+        Err("'parse: unexpected end of input".to_string())
+    });
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(reports(&p, "book_bare.txt:1: "), "{p:?}");
 }
 
 #[test]

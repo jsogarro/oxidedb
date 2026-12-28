@@ -52,6 +52,7 @@ Lexing, parsing and evaluation return `Result<_, QError>` (`src/error.rs`). `QEr
 - `tests/*.rs`: one integration test file per area (arithmetic, atoms, comments, display, literals, nesting limits, parsing, types, file running). They drive the public API (`Interpreter`, `Lexer`, `Parser`).
 - `tests/robustness.rs`: property tests (`proptest`) asserting that arbitrary input never panics.
 - `tests/book_examples.rs`: runs every expected output in `book/` and `book/examples/` through the real interpreter.
+- `tests/corpus.rs`: replays q conformance transcripts in `tests/corpus/*.txt` through `Repl::eval_line` using the shared transcript checker in `tests/common/mod.rs`.
 - `tests/release_profile.rs`: drives the compiled binary to check that integer overflow and line-budget chains behave identically in debug and release builds (CI runs the suite in both profiles).
 - `tests/peak_memory.rs` and `tests/limits_before_alloc.rs`: use the `tests/heap_probe/` counting allocator to assert that vector operations stay within peak-heap budgets and that over-cap results are refused before allocating.
 - `benches/performance.rs`: Criterion benchmarks for the lexer, parser, evaluator and the full line pipeline.

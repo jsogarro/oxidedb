@@ -1,0 +1,26 @@
+oxidedb> 1+1
+2
+oxidedb> x:42
+oxidedb> x
+42
+oxidedb> (1 2;3 4)
+1 2
+3 4
+oxidedb> 1+`a
+'type
+oxidedb> foo
+'foo (Undefined variable)
+oxidedb> ()
+oxidedb> enlist ()
+
+oxidedb> (();())
+
+
+oxidedb> (1 2;3 40)
+1 2 ¶
+3 40
+oxidedb> !3
+'nyi
+/ deviation: monadic ! is not implemented (q gives 0 1 2)
+oxidedb> !3
+'nyi: !
